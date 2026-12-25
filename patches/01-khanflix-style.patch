@@ -1,0 +1,157 @@
+diff --git a/app/src/main/java/com/nuvio/tv/NuvioApplication.kt b/app/src/main/java/com/nuvio/tv/NuvioApplication.kt
+index 856f9d044..2d3182b75 100644
+--- a/app/src/main/java/com/nuvio/tv/NuvioApplication.kt
++++ b/app/src/main/java/com/nuvio/tv/NuvioApplication.kt
+@@ -117,6 +117,8 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
+     override fun onCreate() {
+         // Before super.onCreate(): Hilt creates injected services there, and the budget is read once.
+         MemoryBudget.init(this)
++        // Fork: KhanFliX Style is read before the first screen draws.
++        com.nuvio.tv.fork.KhanFliXStyle.init(this)
+         super.onCreate()
+         registerActivityLifecycleCallbacks(com.nuvio.tv.core.usenet.UsenetAppLifecycle())
+         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+diff --git a/app/src/main/java/com/nuvio/tv/fork/KhanFliXStyle.kt b/app/src/main/java/com/nuvio/tv/fork/KhanFliXStyle.kt
+new file mode 100644
+index 000000000..5c9e66cea
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/fork/KhanFliXStyle.kt
+@@ -0,0 +1,67 @@
++package com.nuvio.tv.fork
++
++import android.content.Context
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.collectAsState
++import androidx.compose.ui.graphics.Color
++import com.nuvio.tv.ui.theme.ThemeColorPalette
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.flow.asStateFlow
++
++/**
++ * Fork: KhanFliX Style, the look of KhanFliX on iPhone and Apple TV — midnight indigo (#0B0B1B)
++ * with champagne gold for buttons and focus, and royal violet (#6E56CF) for progress bars and the
++ * TOP 10 / NEW EPISODE / COMING SOON tags. Same colours as `ForkStyle.KHANFLIX` in skhan85/NuvioMobile.
++ *
++ * On by default; Settings > Appearance > KhanFliX Style turns it off, and the chosen colour theme
++ * applies again. It is a setting of this TV only (never synced), so the other Nuvio apps are not
++ * affected.
++ */
++object KhanFliXStyle {
++    private const val PREFS = "khanflix"
++    private const val KEY_STYLE = "khanflix_style"
++
++    private val enabledState = MutableStateFlow(true)
++    val enabled: StateFlow<Boolean> = enabledState.asStateFlow()
++
++    /** Royal violet: progress bars and card tags. */
++    val violet = Color(0xFF6E56CF)
++
++    /** Champagne gold: buttons and the focus ring. */
++    val gold = Color(0xFFD6BA80)
++
++    val palette = ThemeColorPalette(
++        secondary = gold,
++        secondaryVariant = Color(0xFF7864C8),
++        onSecondary = Color(0xFF0F0D1D),
++        onSecondaryVariant = Color(0xFFF5F4FA),
++        focusRing = gold,
++        focusBackground = Color(0xFF231F48),
++        background = Color(0xFF0B0B1B),
++        backgroundElevated = Color(0xFF13132B),
++        backgroundCard = Color(0xFF1C1B3D),
++        surface = Color(0xFF13132B),
++        surfaceVariant = Color(0xFF1C1B3D),
++        panel = Color(0xFF13132B),
++        field = Color(0xFF1C1B3D),
++        menu = Color(0xFF13132B),
++        modal = Color(0xFF13132B),
++    )
++
++    /** Progress bars: violet in KhanFliX Style, else [fallback] (the theme's colour). */
++    @Composable
++    fun progressColor(fallback: Color): Color = if (enabled.collectAsState().value) violet else fallback
++
++    fun init(context: Context) {
++        enabledState.value = prefs(context).getBoolean(KEY_STYLE, true)
++    }
++
++    fun setEnabled(context: Context, on: Boolean) {
++        prefs(context).edit().putBoolean(KEY_STYLE, on).apply()
++        enabledState.value = on
++    }
++
++    private fun prefs(context: Context) =
++        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
++}
+diff --git a/app/src/main/java/com/nuvio/tv/ui/components/ContinueWatchingSection.kt b/app/src/main/java/com/nuvio/tv/ui/components/ContinueWatchingSection.kt
+index 92f149953..eea0b5855 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/components/ContinueWatchingSection.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/components/ContinueWatchingSection.kt
+@@ -898,7 +898,7 @@ fun ContinueWatchingCard(
+                                     .fillMaxWidth(progressFraction)
+                                     .clip(RoundedCornerShape(1.5.dp))
+                                     .height(3.dp)
+-                                    .background(NuvioTheme.colors.Secondary)
++                                    .background(com.nuvio.tv.fork.KhanFliXStyle.progressColor(NuvioTheme.colors.Secondary)) // Fork: violet in KhanFliX Style
+                             )
+                         }
+                     }
+@@ -1100,7 +1100,7 @@ private fun WideCardContent(
+                             .fillMaxWidth(progressFraction)
+                             .clip(RoundedCornerShape(1.5.dp))
+                             .height(3.dp)
+-                            .background(NuvioTheme.colors.Secondary)
++                            .background(com.nuvio.tv.fork.KhanFliXStyle.progressColor(NuvioTheme.colors.Secondary)) // Fork: violet in KhanFliX Style
+                     )
+                 }
+                 Text(
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/settings/ThemeSettingsScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/settings/ThemeSettingsScreen.kt
+index f30507785..05e125123 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/ThemeSettingsScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/ThemeSettingsScreen.kt
+@@ -240,6 +240,18 @@ fun ThemeSettingsContent(
+                     }
+                     SettingsHorizontalScrollIndicators(state = themeRowState)
+                 }
++                // Fork: KhanFliX Style, the KhanFliX look from iPhone and Apple TV (on by default).
++                val khanflixStyle by com.nuvio.tv.fork.KhanFliXStyle.enabled.collectAsStateWithLifecycle()
++                SettingsToggleRow(
++                    title = "KhanFliX Style",
++                    subtitle = if (khanflixStyle) {
++                        "Midnight indigo with gold and violet, like KhanFliX on iPhone and Apple TV"
++                    } else {
++                        "The colour theme above decides the colours"
++                    },
++                    checked = khanflixStyle,
++                    onToggle = { com.nuvio.tv.fork.KhanFliXStyle.setEnabled(context, !khanflixStyle) }
++                )
+                 SettingsToggleRow(
+                     title = stringResource(R.string.appearance_amoled_mode),
+                     subtitle = stringResource(R.string.appearance_amoled_mode_subtitle),
+diff --git a/app/src/main/java/com/nuvio/tv/ui/theme/Theme.kt b/app/src/main/java/com/nuvio/tv/ui/theme/Theme.kt
+index 5ebdb1ce2..ad078dc89 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/theme/Theme.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/theme/Theme.kt
+@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.CompositionLocalProvider
+ import androidx.compose.runtime.ReadOnlyComposable
+ import androidx.compose.runtime.staticCompositionLocalOf
++import androidx.compose.runtime.collectAsState
+ import androidx.compose.ui.graphics.Color
+ import androidx.tv.material3.ExperimentalTvMaterial3Api
+ import androidx.tv.material3.MaterialTheme
+@@ -62,8 +63,11 @@ fun NuvioTheme(
+     customThemeColors: CustomThemeColors = CustomThemeColors.Default,
+     content: @Composable () -> Unit
+ ) {
+-    val palette = androidx.compose.runtime.remember(appTheme, customThemeColors) {
+-        ThemeColors.getColorPalette(appTheme, customThemeColors)
++    // Fork: KhanFliX Style (on by default) replaces the colour theme's palette.
++    val khanflixStyle = com.nuvio.tv.fork.KhanFliXStyle.enabled.collectAsState().value
++    val palette = androidx.compose.runtime.remember(appTheme, customThemeColors, khanflixStyle) {
++        if (khanflixStyle) com.nuvio.tv.fork.KhanFliXStyle.palette
++        else ThemeColors.getColorPalette(appTheme, customThemeColors)
+     }
+     val focusRingStyle = createFocusRingStyle(palette)
+     val colorScheme = NuvioColorScheme(

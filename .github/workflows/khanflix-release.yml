@@ -1,0 +1,183 @@
+name: KhanFliX Android TV Release
+
+# Builds KhanFliX for Android TV / Google TV: NuvioMedia/NuvioTV at its newest release tag, plus
+# the patches in patches/, renamed by branding/rebrand.py, signed with this repo's key, and
+# published as a GitHub release that the app's own updater (Settings > Updates) installs.
+# Runs on Linux only; no Mac needed.
+
+on:
+  schedule:
+    - cron: "17 9 * * *" # 04:17 Toronto (EST)
+  push:
+    branches: [main]
+    paths:
+      - "patches/**"
+      - "branding/**"
+      - "scripts/**"
+      - ".github/workflows/khanflix-release.yml"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Build even if this upstream tag and fork were already released (manual runs always build)
+        type: boolean
+        default: true
+
+concurrency:
+  group: khanflix-androidtv-release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  UPSTREAM_URL: https://github.com/NuvioMedia/NuvioTV
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out the fork
+        uses: actions/checkout@v5
+
+      - name: Find the newest upstream release and decide
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # A push or a manual run always builds; the daily run only when upstream or the fork changed.
+          FORCE: ${{ github.event_name != 'schedule' }}
+        run: |
+          set -euo pipefail
+          tag=$(python3 scripts/newest_upstream_tag.py "$UPSTREAM_URL")
+          fork=$(git rev-parse HEAD:patches HEAD:branding HEAD:scripts | sha1sum | cut -c1-7)
+          marker="upstream=${tag} fork=${fork}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "fork=$fork" >> "$GITHUB_OUTPUT"
+          echo "marker=$marker" >> "$GITHUB_OUTPUT"
+          last=$(gh release view --repo "$GITHUB_REPOSITORY" --json body -q .body 2>/dev/null || true)
+          if [[ "$FORCE" != "true" ]] && grep -qF "$marker" <<<"$last"; then
+            echo "Already released ${marker}; nothing to do."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check the signing key is set up
+        if: steps.decide.outputs.build == 'true'
+        env:
+          KEYSTORE: ${{ secrets.KHANFLIX_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.KHANFLIX_KEYSTORE_PASSWORD }}
+        run: |
+          if [[ -z "$KEYSTORE" || -z "$PASSWORD" ]]; then
+            echo "::error::Add the KHANFLIX_KEYSTORE_BASE64 and KHANFLIX_KEYSTORE_PASSWORD secrets (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+
+      - name: Check out upstream ${{ steps.decide.outputs.tag }}
+        if: steps.decide.outputs.build == 'true'
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none --no-checkout "$UPSTREAM_URL" upstream
+          git -C upstream checkout -q "refs/tags/${{ steps.decide.outputs.tag }}"
+          git -C upstream config user.name "KhanFliX bot"
+          git -C upstream config user.email "khanflix@users.noreply.github.com"
+
+      - name: Apply the KhanFliX patches
+        if: steps.decide.outputs.build == 'true'
+        run: python3 scripts/rebase_patches.py apply --repo upstream --patches patches
+
+      - name: Rename to KhanFliX
+        if: steps.decide.outputs.build == 'true'
+        id: brand
+        run: |
+          set -euo pipefail
+          pip install --quiet --break-system-packages pillow 2>/dev/null || pip install --quiet pillow
+          python3 branding/rebrand.py androidtv upstream --build "${{ github.run_number }}" | tee rebrand.log
+          echo "version=$(sed -n 's/^version_name=//p' rebrand.log)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Java
+        if: steps.decide.outputs.build == 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        if: steps.decide.outputs.build == 'true'
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Write build settings
+        if: steps.decide.outputs.build == 'true'
+        working-directory: upstream
+        env:
+          KEYSTORE: ${{ secrets.KHANFLIX_KEYSTORE_BASE64 }}
+          NUVIO_SUPABASE_URL: ${{ secrets.NUVIO_SUPABASE_URL || 'https://api.nuvio.tv' }}
+          NUVIO_SUPABASE_FALLBACK_URL: ${{ secrets.NUVIO_SUPABASE_FALLBACK_URL || 'https://api-two.nuvioapp.space' }}
+          # The public Nuvio key the iPhone fork also ships with.
+          NUVIO_SUPABASE_ANON_KEY: ${{ secrets.NUVIO_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzgxNTIxMzQ2LCJleHAiOjE5MzkyMDEzNDZ9.tmQaj682pwzehpqlgCDMnySOqiUvpgRbrE43T4VJpDI' }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+          TRAKT_CLIENT_SECRET: ${{ secrets.TRAKT_CLIENT_SECRET }}
+          SIMKL_CLIENT_ID: ${{ secrets.SIMKL_CLIENT_ID }}
+          MDBLIST_CLIENT_ID: ${{ secrets.MDBLIST_CLIENT_ID }}
+          INTRODB_API_URL: ${{ secrets.INTRODB_API_URL || 'https://api.introdb.app/' }}
+          IMDB_RATINGS_API_BASE_URL: ${{ secrets.IMDB_RATINGS_API_BASE_URL || 'https://seriesgraph.com/' }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/khanflix.jks"
+          : > local.properties
+          for key in NUVIO_SUPABASE_URL NUVIO_SUPABASE_FALLBACK_URL NUVIO_SUPABASE_ANON_KEY TMDB_API_KEY \
+                     TRAKT_CLIENT_ID TRAKT_CLIENT_SECRET SIMKL_CLIENT_ID MDBLIST_CLIENT_ID \
+                     INTRODB_API_URL IMDB_RATINGS_API_BASE_URL; do
+            value="${!key:-}"
+            [[ -n "$value" ]] && printf '%s=%s\n' "$key" "$value" >> local.properties
+          done
+
+      - name: Fetch the Usenet helpers
+        if: steps.decide.outputs.build == 'true'
+        working-directory: upstream
+        run: |
+          python3 native/usenet/scripts/fetch_prebuilts.py
+          python3 native/usenet/scripts/check_prebuilts.py
+
+      - name: Build the APKs
+        if: steps.decide.outputs.build == 'true'
+        working-directory: upstream
+        env:
+          NUVIO_RELEASE_STORE_FILE: ${{ runner.temp }}/khanflix.jks
+          NUVIO_RELEASE_KEY_ALIAS: ${{ secrets.KHANFLIX_KEY_ALIAS || 'khanflix' }}
+          NUVIO_RELEASE_KEY_PASSWORD: ${{ secrets.KHANFLIX_KEYSTORE_PASSWORD }}
+          NUVIO_RELEASE_STORE_PASSWORD: ${{ secrets.KHANFLIX_KEYSTORE_PASSWORD }}
+        run: ./gradlew :app:assembleFullRelease --stacktrace
+
+      - name: Publish the release
+        if: steps.decide.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.brand.outputs.version }}
+          TAG: ${{ steps.decide.outputs.tag }}
+          MARKER: ${{ steps.decide.outputs.marker }}
+        run: |
+          set -euo pipefail
+          mapfile -t apks < <(find upstream/app/build/outputs/apk/full/release -maxdepth 1 -name '*.apk' | sort)
+          (( ${#apks[@]} > 0 )) || { echo "No APKs were built" >&2; exit 1; }
+          renamed=()
+          for apk in "${apks[@]}"; do
+            name=$(basename "$apk" | sed -E 's/^app-full-/KhanFliX-TV-/; s/-release\.apk$/.apk/')
+            cp "$apk" "$name"
+            renamed+=("$name")
+          done
+          {
+            echo "KhanFliX for Android TV / Google TV, built from NuvioTV ${TAG}."
+            echo
+            echo "Install **KhanFliX-TV-arm64-v8a.apk** (onn 4K Pro, Google TV Streamer, Chromecast, most boxes),"
+            echo "or **KhanFliX-TV-universal.apk** if unsure. After the first install, the app updates itself"
+            echo "from Settings > Updates."
+            echo
+            echo "<!-- ${MARKER} -->"
+          } > notes.md
+          gh release create "v${VERSION}" "${renamed[@]}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "KhanFliX TV ${VERSION}" \
+            --notes-file notes.md \
+            --latest
