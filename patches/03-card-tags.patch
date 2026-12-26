@@ -1,0 +1,78 @@
+diff --git a/app/src/main/java/com/nuvio/tv/fork/KhanFliXCardTags.kt b/app/src/main/java/com/nuvio/tv/fork/KhanFliXCardTags.kt
+new file mode 100644
+index 000000000..a9ff85e56
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/fork/KhanFliXCardTags.kt
+@@ -0,0 +1,50 @@
++package com.nuvio.tv.fork
++
++import androidx.compose.foundation.background
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.collectAsState
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import androidx.tv.material3.Text
++
++/**
++ * Fork: the tags KhanFliX puts on posters, as on iPhone and Apple TV — the small "TOP / 10" box
++ * on titles in today's Top 10, and "COMING SOON" on the Coming Soon row's titles. Violet in
++ * KhanFliX Style, red otherwise. Draws nothing for other titles.
++ */
++@Composable
++fun KhanFliXCardTag(itemId: String, modifier: Modifier = Modifier) {
++    // Read the rows so the tags appear when they finish loading.
++    KhanFliXHomeRows.rows.collectAsState().value
++    val khanflixStyle = KhanFliXStyle.enabled.collectAsState().value
++    val fill = if (khanflixStyle) KhanFliXStyle.violet else Color(0xFFDB1419)
++    when {
++        KhanFliXHomeRows.topRanks.containsKey(itemId) -> Column(
++            modifier = modifier
++                .background(fill, RoundedCornerShape(3.dp))
++                .padding(horizontal = 5.dp, vertical = 2.dp),
++            horizontalAlignment = Alignment.CenterHorizontally,
++            verticalArrangement = Arrangement.spacedBy((-3).dp),
++        ) {
++            Text("TOP", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Black)
++            Text("10", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
++        }
++        itemId in KhanFliXHomeRows.comingSoonIds -> Text(
++            text = "COMING SOON",
++            color = Color.White,
++            fontSize = 10.sp,
++            fontWeight = FontWeight.Bold,
++            modifier = modifier
++                .background(fill, RoundedCornerShape(3.dp))
++                .padding(horizontal = 6.dp, vertical = 2.dp),
++        )
++    }
++}
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt b/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt
+index 9aef07536..d1cb0536b 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt
+@@ -1544,6 +1544,17 @@ private fun ModernCarouselCard(
+                 )
+             }
+ 
++            // Fork: KhanFliX tags — TOP 10 box / COMING SOON (KhanFliXCardTags.kt).
++            item.metaPreview?.id?.let { itemId ->
++                com.nuvio.tv.fork.KhanFliXCardTag(
++                    itemId = itemId,
++                    modifier = Modifier
++                        .align(Alignment.TopStart)
++                        .padding(start = NuvioTheme.spacing.sm, top = NuvioTheme.spacing.sm)
++                        .zIndex(2f)
++                )
++            }
++
+             if (isWatched) {
+                 WatchedMarker(
+                     modifier = Modifier
