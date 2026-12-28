@@ -12,6 +12,42 @@ index 856f9d044..10a1cca65 100644
          super.onCreate()
          registerActivityLifecycleCallbacks(com.nuvio.tv.core.usenet.UsenetAppLifecycle())
          registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+diff --git a/app/src/main/java/com/nuvio/tv/fork/KhanFliXDeviceSettings.kt b/app/src/main/java/com/nuvio/tv/fork/KhanFliXDeviceSettings.kt
+new file mode 100644
+index 000000000..ff60344c8
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/fork/KhanFliXDeviceSettings.kt
+@@ -0,0 +1,30 @@
++package com.nuvio.tv.fork
++
++import android.content.ComponentName
++import android.content.Context
++import android.content.Intent
++import android.widget.Toast
++
++/**
++ * Fork: a shortcut to the onn's hidden Amlogic "More settings" screen
++ * (com.droidlogic.tv.settings/.more.MorePrefFragmentActivity), the one Projectivy Launcher opens.
++ * On the onn 4K Pro (2026) it holds the AI upscaling level (Enable AI SR: Off / Low / Medium /
++ * High) and the picture settings. Apps can't change the upscaler themselves; this only opens the
++ * box's own screen. On boxes without it, a short message says so.
++ */
++object KhanFliXDeviceSettings {
++    private val moreSettings = ComponentName(
++        "com.droidlogic.tv.settings",
++        "com.droidlogic.tv.settings.more.MorePrefFragmentActivity",
++    )
++
++    fun openPictureSettings(context: Context) {
++        val intent = Intent(Intent.ACTION_MAIN)
++            .setComponent(moreSettings)
++            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
++        val opened = runCatching { context.startActivity(intent) }.isSuccess
++        if (!opened) {
++            Toast.makeText(context, "This box doesn't have the onn picture settings", Toast.LENGTH_LONG).show()
++        }
++    }
++}
 diff --git a/app/src/main/java/com/nuvio/tv/fork/KhanFliXStyle.kt b/app/src/main/java/com/nuvio/tv/fork/KhanFliXStyle.kt
 new file mode 100644
 index 000000000..5c9e66cea
@@ -131,10 +167,10 @@ index 92f149953..ddef4a907 100644
                  }
                  Text(
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/settings/ThemeSettingsScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/settings/ThemeSettingsScreen.kt
-index f30507785..05e125123 100644
+index f30507785..9a0841c84 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/ThemeSettingsScreen.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/ThemeSettingsScreen.kt
-@@ -240,6 +240,18 @@ fun ThemeSettingsContent(
+@@ -240,6 +240,24 @@ fun ThemeSettingsContent(
                      }
                      SettingsHorizontalScrollIndicators(state = themeRowState)
                  }
@@ -149,6 +185,12 @@ index f30507785..05e125123 100644
 +                    },
 +                    checked = khanflixStyle,
 +                    onToggle = { com.nuvio.tv.fork.KhanFliXStyle.setEnabled(context, !khanflixStyle) }
++                )
++                // Fork: the onn's hidden picture screen with its AI upscaling level (KhanFliXDeviceSettings.kt).
++                SettingsActionRow(
++                    title = "AI upscaling & picture (onn)",
++                    subtitle = "Opens the onn's hidden picture settings: Enable AI SR sets the upscaling (Off, Low, Medium, High)",
++                    onClick = { com.nuvio.tv.fork.KhanFliXDeviceSettings.openPictureSettings(context) }
 +                )
                  SettingsToggleRow(
                      title = stringResource(R.string.appearance_amoled_mode),
