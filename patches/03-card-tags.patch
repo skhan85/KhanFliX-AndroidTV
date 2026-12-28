@@ -67,10 +67,10 @@ index 000000000..350bfe825
 +}
 diff --git a/app/src/main/java/com/nuvio/tv/fork/KhanFliXLook.kt b/app/src/main/java/com/nuvio/tv/fork/KhanFliXLook.kt
 new file mode 100644
-index 000000000..fb05398ee
+index 000000000..8e525cdf2
 --- /dev/null
 +++ b/app/src/main/java/com/nuvio/tv/fork/KhanFliXLook.kt
-@@ -0,0 +1,113 @@
+@@ -0,0 +1,149 @@
 +package com.nuvio.tv.fork
 +
 +import androidx.compose.foundation.background
@@ -88,12 +88,18 @@ index 000000000..fb05398ee
 +import androidx.compose.ui.Modifier
 +import androidx.compose.ui.draw.drawBehind
 +import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.graphics.Brush
 +import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.Shadow
 +import androidx.compose.ui.graphics.Shape
 +import androidx.compose.ui.platform.LocalDensity
 +import androidx.compose.ui.text.TextStyle
 +import androidx.compose.ui.text.drawText
 +import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.style.TextAlign
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.unit.sp
++import androidx.tv.material3.Text
 +import androidx.compose.ui.text.rememberTextMeasurer
 +import androidx.compose.ui.unit.Dp
 +import androidx.compose.ui.unit.dp
@@ -106,7 +112,8 @@ index 000000000..fb05398ee
 + *  - [rankModifier]: the big Top 10 number beside each card on the Top 10 rows (black with a
 + *    white outline, as in KhanFliX NeXt's `KhanFliXRankNumber`);
 + *  - [KhanFliXPlayCircle]: the play circle in the middle of Continue Watching cards;
-+ *  - [KhanFliXFolderFrame]: the thin gold frame on collection folder tiles.
++ *  - [KhanFliXFolderFace] / [KhanFliXFolderFrame]: the iPhone folder tile (picture, fade, name)
++ *    and its thin gold frame.
 + * All of them only draw in KhanFliX Style.
 + */
 +object KhanFliXLook {
@@ -180,12 +187,41 @@ index 000000000..fb05398ee
 +    Box(modifier.border(1.dp, KhanFliXStyle.gold.copy(alpha = 0.28f), shape))
 +}
 +
-+/** In KhanFliX Style a folder tile with a picture shows no caption, as on iPhone. */
++/**
++ * The iPhone's KhanFliX folder face, drawn over the folder's picture: a dark fade at the bottom
++ * and the folder's name in bold white, bottom-left (centred on the plain tile when there's no
++ * picture). The caption under the tile is dropped, as on iPhone.
++ */
 +@Composable
-+fun khanflixHidesFolderCaption(isFolder: Boolean, hasPicture: Boolean): Boolean =
-+    isFolder && hasPicture && KhanFliXStyle.enabled.collectAsState().value
++fun KhanFliXFolderFace(title: String, hasPicture: Boolean, modifier: Modifier) {
++    if (title.isBlank()) return
++    Box(
++        modifier = if (hasPicture) {
++            modifier.background(
++                Brush.verticalGradient(
++                    0f to Color.Black.copy(alpha = 0.10f),
++                    0.45f to Color.Black.copy(alpha = 0.25f),
++                    1f to Color.Black.copy(alpha = 0.85f),
++                )
++            )
++        } else modifier,
++        contentAlignment = if (hasPicture) Alignment.BottomStart else Alignment.Center,
++    ) {
++        Text(
++            text = title,
++            color = Color.White,
++            fontSize = 18.sp,
++            fontWeight = FontWeight.Bold,
++            maxLines = 2,
++            overflow = TextOverflow.Ellipsis,
++            textAlign = if (hasPicture) TextAlign.Start else TextAlign.Center,
++            style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.5f), Offset(0f, 2f), 8f)),
++            modifier = Modifier.padding(12.dp),
++        )
++    }
++}
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt b/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt
-index 9aef07536..e173d6a80 100644
+index 9aef07536..dfc8036d2 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt
 @@ -416,7 +416,10 @@ private fun ModernCatalogRowItem(
@@ -200,12 +236,38 @@ index 9aef07536..e173d6a80 100644
          focusedPosterBackdropExpandEnabled = effectiveExpandEnabled,
          isBackdropExpanded = effectiveBackdropExpanded,
          playTrailerInExpandedCard = playTrailerInExpandedCard,
-@@ -1544,6 +1547,23 @@ private fun ModernCarouselCard(
+@@ -1132,6 +1135,8 @@ private fun ModernCarouselCard(
+     }
+     val payload = item.payload as? ModernPayload.CollectionFolder
+     val isCollectionFolder = item.payload is ModernPayload.CollectionFolder
++    // Fork: the iPhone's KhanFliX folder face (picture, dark fade, name written on it).
++    val khanflixFolderFace = isCollectionFolder && com.nuvio.tv.fork.KhanFliXStyle.enabled.collectAsState().value
+     val collectionFocusedState = if (isCollectionFolder) {
+         remember { mutableStateOf(false) }
+     } else {
+@@ -1203,6 +1208,9 @@ private fun ModernCarouselCard(
+         } else {
+             item.heroPreview.backdrop ?: item.imageUrl ?: item.heroPreview.poster
+         }
++    } else if (khanflixFolderFace) {
++        // Fork: KhanFliX Style folders show the folder's backdrop, as on iPhone (KhanFliXLook.kt).
++        payload?.heroBackdropUrl?.takeIf { it.isNotBlank() } ?: item.imageUrl
+     } else if (useLandscapeOverlayTreatment && !isCollectionFolder) {
+         if (effectiveIgnoreLandscapePoster) {
+             effectiveBackdropUrl ?: item.heroPreview.poster
+@@ -1544,6 +1552,30 @@ private fun ModernCarouselCard(
                  )
              }
  
 +            // Fork: KhanFliX gold frame on folder tiles (KhanFliXLook.kt).
 +            if (isCollectionFolder) {
++                if (khanflixFolderFace) {
++                    com.nuvio.tv.fork.KhanFliXFolderFace(
++                        title = item.title,
++                        hasPicture = !imageUrl.isNullOrBlank(),
++                        modifier = Modifier.matchParentSize()
++                    )
++                }
 +                com.nuvio.tv.fork.KhanFliXFolderFrame(Modifier.matchParentSize(), cardShape)
 +            }
 +
@@ -224,16 +286,13 @@ index 9aef07536..e173d6a80 100644
              if (isWatched) {
                  WatchedMarker(
                      modifier = Modifier
-@@ -1570,7 +1590,12 @@ private fun ModernCarouselCard(
+@@ -1570,7 +1602,9 @@ private fun ModernCarouselCard(
          ) {
              renderCard()
              val reservesLabelSpace = item.imageUrl.isPlaceholder()
 -            if (item.title.isNotBlank() || reservesLabelSpace) {
 +            // Fork: no caption under folder tiles with a picture in KhanFliX Style.
-+            val khanflixNoCaption = com.nuvio.tv.fork.khanflixHidesFolderCaption(
-+                isFolder = isCollectionFolder,
-+                hasPicture = !item.imageUrl.isNullOrBlank() && payload?.coverEmoji.isNullOrBlank()
-+            )
++            val khanflixNoCaption = khanflixFolderFace
 +            if ((item.title.isNotBlank() || reservesLabelSpace) && !khanflixNoCaption) {
                  val resolvedLabelTitleStyle = remember(item.title, labelTitleStyle) {
                      labelTitleStyle.copy(textDirection = item.title.contentTextDirection())
