@@ -170,8 +170,8 @@ jobs:
           {
             echo "KhanFliX for Android TV / Google TV, built from NuvioTV ${TAG}."
             echo
-            echo "Install **KhanFliX-TV-arm64-v8a.apk** (onn 4K Pro, Google TV Streamer, Chromecast, most boxes),"
-            echo "or **KhanFliX-TV-universal.apk** if unsure. After the first install, the app updates itself"
+            echo "Install **KhanFliX-TV-armeabi-v7a.apk** on most Google TV boxes (onn 4K Pro, Chromecast, Google TV Streamer run 32-bit apps),"
+            echo "**KhanFliX-TV-arm64-v8a.apk** on 64-bit boxes (NVIDIA Shield), or **KhanFliX-TV-universal.apk** if unsure. After the first install, the app updates itself, picking the right one"
             echo "from Settings > Updates."
             echo
             echo "<!-- ${MARKER} -->"
