@@ -85,10 +85,18 @@ index 000000000..5c9e66cea
 +        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 +}
 diff --git a/app/src/main/java/com/nuvio/tv/ui/components/ContinueWatchingSection.kt b/app/src/main/java/com/nuvio/tv/ui/components/ContinueWatchingSection.kt
-index 92f149953..ca60f3646 100644
+index 92f149953..ddef4a907 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/components/ContinueWatchingSection.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/components/ContinueWatchingSection.kt
-@@ -830,6 +830,14 @@ fun ContinueWatchingCard(
+@@ -458,6 +458,7 @@ fun ContinueWatchingCard(
+     posterTitleOverride: TextStyle? = null,
+     showAiredBadge: Boolean = true
+ ) {
++    ContinueWatchingFocusPrefetchEffect(item, isFocused)
+     val isPosterStyle = cardStyle == ContinueWatchingCardStyle.POSTER
+     val isWideStyle = cardStyle == ContinueWatchingCardStyle.WIDE
+     val effectiveEpisodeThumbnails =
+@@ -830,6 +831,14 @@ fun ContinueWatchingCard(
  
                  if (item.shufflePlayback) EpisodeShuffleBadge(Modifier.align(Alignment.TopStart))
  
@@ -103,7 +111,7 @@ index 92f149953..ca60f3646 100644
                  // Content info at bottom
                  if (!textBelowArtwork) {
                      Column(
-@@ -898,7 +906,7 @@ fun ContinueWatchingCard(
+@@ -898,7 +907,7 @@ fun ContinueWatchingCard(
                                      .fillMaxWidth(progressFraction)
                                      .clip(RoundedCornerShape(1.5.dp))
                                      .height(3.dp)
@@ -112,7 +120,7 @@ index 92f149953..ca60f3646 100644
                              )
                          }
                      }
-@@ -1100,7 +1108,7 @@ private fun WideCardContent(
+@@ -1100,7 +1109,7 @@ private fun WideCardContent(
                              .fillMaxWidth(progressFraction)
                              .clip(RoundedCornerShape(1.5.dp))
                              .height(3.dp)
