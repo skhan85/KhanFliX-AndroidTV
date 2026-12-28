@@ -67,10 +67,10 @@ index 000000000..350bfe825
 +}
 diff --git a/app/src/main/java/com/nuvio/tv/fork/KhanFliXLook.kt b/app/src/main/java/com/nuvio/tv/fork/KhanFliXLook.kt
 new file mode 100644
-index 000000000..8e525cdf2
+index 000000000..d790e516f
 --- /dev/null
 +++ b/app/src/main/java/com/nuvio/tv/fork/KhanFliXLook.kt
-@@ -0,0 +1,149 @@
+@@ -0,0 +1,153 @@
 +package com.nuvio.tv.fork
 +
 +import androidx.compose.foundation.background
@@ -220,8 +220,12 @@ index 000000000..8e525cdf2
 +        )
 +    }
 +}
++
++/** Is KhanFliX Style on? For upstream files that don't import collectAsState. */
++@Composable
++fun khanflixStyleOn(): Boolean = KhanFliXStyle.enabled.collectAsState().value
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt b/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt
-index 9aef07536..dfc8036d2 100644
+index 9aef07536..cbe028c25 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt
 @@ -416,7 +416,10 @@ private fun ModernCatalogRowItem(
@@ -241,7 +245,7 @@ index 9aef07536..dfc8036d2 100644
      val payload = item.payload as? ModernPayload.CollectionFolder
      val isCollectionFolder = item.payload is ModernPayload.CollectionFolder
 +    // Fork: the iPhone's KhanFliX folder face (picture, dark fade, name written on it).
-+    val khanflixFolderFace = isCollectionFolder && com.nuvio.tv.fork.KhanFliXStyle.enabled.collectAsState().value
++    val khanflixFolderFace = isCollectionFolder && com.nuvio.tv.fork.khanflixStyleOn()
      val collectionFocusedState = if (isCollectionFolder) {
          remember { mutableStateOf(false) }
      } else {
