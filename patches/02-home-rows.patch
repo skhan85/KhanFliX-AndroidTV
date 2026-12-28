@@ -1,9 +1,9 @@
 diff --git a/app/src/main/java/com/nuvio/tv/fork/KhanFliXHomeRows.kt b/app/src/main/java/com/nuvio/tv/fork/KhanFliXHomeRows.kt
 new file mode 100644
-index 000000000..9a5826322
+index 000000000..5aa923c59
 --- /dev/null
 +++ b/app/src/main/java/com/nuvio/tv/fork/KhanFliXHomeRows.kt
-@@ -0,0 +1,312 @@
+@@ -0,0 +1,315 @@
 +package com.nuvio.tv.fork
 +
 +import android.util.Log
@@ -64,6 +64,7 @@ index 000000000..9a5826322
 +    private val rowsState = MutableStateFlow<List<CatalogRow>>(emptyList())
 +    @Volatile private var tmdbRows: List<CatalogRow> = emptyList()
 +    @Volatile private var newEpisodesRow: CatalogRow? = null
++    @Volatile private var pickerRow: CatalogRow? = null
 +    /** The KhanFliX rows, in Home order; empty until loaded (or with KhanFliX rows off). */
 +    val rows: StateFlow<List<CatalogRow>> = rowsState.asStateFlow()
 +
@@ -130,7 +131,7 @@ index 000000000..9a5826322
 +    }
 +
 +    private fun publish() {
-+        rowsState.value = listOfNotNull(newEpisodesRow) + tmdbRows
++        rowsState.value = listOfNotNull(newEpisodesRow, pickerRow) + tmdbRows
 +    }
 +
 +    @Volatile private var loadedAt = 0L
@@ -207,6 +208,8 @@ index 000000000..9a5826322
 +                loadedAt = System.currentTimeMillis()
 +                loadedSeed = seed
 +                tmdbRows = built
++                // Fork: "What to watch today?" choices, on today's trending backdrops (KhanFliXPicker.kt).
++                pickerRow = KhanFliXPicker.row(movies + shows)
 +                publish()
 +            } catch (error: Exception) {
 +                Log.w(TAG, "KhanFliX rows failed: ${error.message}")
@@ -317,7 +320,7 @@ index 000000000..9a5826322
 +    }
 +}
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModel.kt b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModel.kt
-index e943739ff..93dbf25a8 100644
+index e943739ff..49ddcd331 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModel.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModel.kt
 @@ -453,6 +453,8 @@ class HomeViewModel @Inject constructor(
@@ -329,7 +332,7 @@ index e943739ff..93dbf25a8 100644
              observeContinueWatchingSortMode()
              observeRewatchRuns()
              loadHomeCatalogOrderPreference()
-@@ -1332,6 +1334,38 @@ class HomeViewModel @Inject constructor(
+@@ -1332,6 +1334,45 @@ class HomeViewModel @Inject constructor(
  
      private suspend fun updateCatalogRows() = updateCatalogRowsPipeline()
  
@@ -349,6 +352,13 @@ index e943739ff..93dbf25a8 100644
 +                }
 +                .distinctUntilChanged()
 +                .collect { last -> com.nuvio.tv.fork.KhanFliXHomeRows.refresh(viewModelScope, tmdbService, last) }
++        }
++        // Fork: source order follows your audio language (KhanFliXSources.kt).
++        viewModelScope.launch {
++            playerSettingsDataStore.playerSettings
++                .map { it.preferredAudioLanguage to it.secondaryPreferredAudioLanguage }
++                .distinctUntilChanged()
++                .collect { (primary, secondary) -> com.nuvio.tv.fork.KhanFliXSources.setLanguages(primary, secondary) }
 +        }
 +        // Fork: the New Episodes row, from the calendar; re-checked hourly so it follows the clock.
 +        viewModelScope.launch {

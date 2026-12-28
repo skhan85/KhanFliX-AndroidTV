@@ -1,0 +1,479 @@
+diff --git a/app/src/main/java/com/nuvio/tv/core/player/StreamAutoPlaySelector.kt b/app/src/main/java/com/nuvio/tv/core/player/StreamAutoPlaySelector.kt
+index 37d46ca68..a58f8b4e2 100644
+--- a/app/src/main/java/com/nuvio/tv/core/player/StreamAutoPlaySelector.kt
++++ b/app/src/main/java/com/nuvio/tv/core/player/StreamAutoPlaySelector.kt
+@@ -11,11 +11,22 @@ import com.nuvio.tv.domain.model.indexOfPluginBingeMatch
+ import com.nuvio.tv.domain.model.scraperIdFromPluginBingeGroup
+ 
+ object StreamAutoPlaySelector {
++    // Fork: KhanFliX orders each add-on's sources for this TV and your audio language
++    // (KhanFliXSources.kt). Every source list and auto-play goes through here.
+     fun orderAddonStreams(
+         streams: List<AddonStreams>,
+         installedOrder: List<String>,
+         preferredNames: Set<String> = emptySet(),
+         firstAddonName: String? = null
++    ): List<AddonStreams> =
++        upstreamOrderAddonStreams(streams, installedOrder, preferredNames, firstAddonName)
++            .map { group -> group.copy(streams = com.nuvio.tv.fork.KhanFliXSources.rank(group.streams)) }
++
++    private fun upstreamOrderAddonStreams(
++        streams: List<AddonStreams>,
++        installedOrder: List<String>,
++        preferredNames: Set<String> = emptySet(),
++        firstAddonName: String? = null
+     ): List<AddonStreams> {
+         if (streams.isEmpty()) return streams
+         // The addon being watched goes ahead of every other source, servers and debrid included.
+diff --git a/app/src/main/java/com/nuvio/tv/data/local/StreamLinkCacheDataStore.kt b/app/src/main/java/com/nuvio/tv/data/local/StreamLinkCacheDataStore.kt
+index cb9c5712d..1b7cb09a9 100644
+--- a/app/src/main/java/com/nuvio/tv/data/local/StreamLinkCacheDataStore.kt
++++ b/app/src/main/java/com/nuvio/tv/data/local/StreamLinkCacheDataStore.kt
+@@ -53,6 +53,7 @@ class StreamLinkCacheDataStore @Inject constructor(
+     private fun store(profileId: Int = profileManager.activeProfileId.value) =
+         factory.get(profileId, FEATURE)
+ 
++    // Fork: KhanFliXSources.markUsed tags this source "Last used" in the source list.
+     suspend fun save(
+         contentKey: String,
+         url: String,
+@@ -79,6 +80,7 @@ class StreamLinkCacheDataStore @Inject constructor(
+         usenetSeason: Int? = null,
+         usenetEpisode: Int? = null
+     ) {
++        com.nuvio.tv.fork.KhanFliXSources.markUsed(url, filename, infoHash, fileIdx)
+         // Loopback Usenet capabilities expire with the playback process; the release is kept instead.
+         if (com.nuvio.tv.core.usenet.UsenetSidecar.isSessionUrl(url)) return
+         val payload = JSONObject().apply {
+diff --git a/app/src/main/java/com/nuvio/tv/fork/KhanFliXHoldSpeed.kt b/app/src/main/java/com/nuvio/tv/fork/KhanFliXHoldSpeed.kt
+new file mode 100644
+index 000000000..fe3dd4d2e
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/fork/KhanFliXHoldSpeed.kt
+@@ -0,0 +1,93 @@
++package com.nuvio.tv.fork
++
++import androidx.compose.foundation.background
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableFloatStateOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import androidx.tv.material3.Text
++
++/**
++ * Fork: hold OK to watch faster (idea from Notflix 1.1). With the player controls hidden, a short
++ * press of OK still plays / pauses (on release); holding it plays at 2x, and after 3 more seconds
++ * at 3x, until you let go, when the speed you had before comes back. A "2x >>" tag shows while held.
++ */
++object KhanFliXHoldSpeed {
++    /** Key repeats before a press counts as a hold (about half a second). */
++    private const val HOLD_REPEATS = 8
++    private const val FASTER_AFTER_MS = 3_000L
++
++    private var pressed = false
++    private var boostedAt = 0L
++    private var previousSpeed = 1f
++    var boostSpeed by mutableFloatStateOf(0f)
++        private set
++    var showing by mutableStateOf(false)
++        private set
++
++    /** OK pressed (repeatCount 0) or still held (repeatCount > 0). Returns true when handled. */
++    fun onDown(repeatCount: Int, isPlaying: Boolean, currentSpeed: Float, setSpeed: (Float) -> Unit): Boolean {
++        if (repeatCount == 0) {
++            pressed = true
++            return true
++        }
++        if (!pressed) return false
++        if (!isPlaying) return true
++        if (repeatCount >= HOLD_REPEATS && !showing) {
++            previousSpeed = currentSpeed
++            boostedAt = System.currentTimeMillis()
++            boostSpeed = 2f
++            showing = true
++            setSpeed(2f)
++        } else if (showing && boostSpeed < 3f && System.currentTimeMillis() - boostedAt > FASTER_AFTER_MS) {
++            boostSpeed = 3f
++            setSpeed(3f)
++        }
++        return true
++    }
++
++    /** OK released. Returns true when it was handled here (then a short press calls [togglePlay]). */
++    fun onUp(setSpeed: (Float) -> Unit, togglePlay: () -> Unit): Boolean {
++        if (!pressed) return false
++        pressed = false
++        if (showing) {
++            showing = false
++            boostSpeed = 0f
++            setSpeed(previousSpeed)
++        } else {
++            togglePlay()
++        }
++        return true
++    }
++
++    /** Clears a hold if the player loses the key (dialog opened, screen left). */
++    fun reset(setSpeed: (Float) -> Unit) {
++        if (showing) setSpeed(previousSpeed)
++        pressed = false
++        showing = false
++        boostSpeed = 0f
++    }
++
++    @Composable
++    fun Badge(modifier: Modifier = Modifier) {
++        if (!showing) return
++        val label = if (boostSpeed >= 3f) "3x \u25B6\u25B6" else "2x \u25B6\u25B6"
++        Text(
++            text = label,
++            color = Color.White,
++            fontSize = 18.sp,
++            fontWeight = FontWeight.Bold,
++            modifier = modifier
++                .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
++                .padding(horizontal = 16.dp, vertical = 6.dp),
++        )
++    }
++}
+diff --git a/app/src/main/java/com/nuvio/tv/fork/KhanFliXPicker.kt b/app/src/main/java/com/nuvio/tv/fork/KhanFliXPicker.kt
+new file mode 100644
+index 000000000..96fe5585f
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/fork/KhanFliXPicker.kt
+@@ -0,0 +1,107 @@
++package com.nuvio.tv.fork
++
++import com.nuvio.tv.domain.model.CatalogRow
++import com.nuvio.tv.domain.model.ContentType
++import com.nuvio.tv.domain.model.MetaPreview
++import com.nuvio.tv.domain.model.PosterShape
++
++/**
++ * Fork: "What to watch today?" (idea from Notflix 1.1). A Home row of choices — Surprise me, Top
++ * rated, Under 100 minutes, Animation, Feel-good, Thrills. Pressing one picks a title at random
++ * from what this profile's Home already shows (so a Kids profile only gets its own titles) and
++ * opens it. Pressing again picks another; titles picked this session aren't repeated until
++ * everything that fits has come up.
++ */
++object KhanFliXPicker {
++    const val PREFIX = "khanflix:pick:"
++    const val ROW_ID = "khanflix_pick"
++
++    private data class Mode(val key: String, val label: String, val fits: (MetaPreview) -> Boolean)
++
++    private val feelGood = setOf("comedy", "family", "romance", "music", "musical")
++    private val thrills = setOf("action", "thriller", "adventure", "crime", "mystery")
++
++    private val modes = listOf(
++        Mode("surprise", "Surprise me!") { true },
++        Mode("top", "Top rated") { (it.imdbRating ?: 0f) >= 7.5f },
++        Mode("short", "Under 100 minutes") { it.type == ContentType.MOVIE && (minutes(it.runtime) ?: Int.MAX_VALUE) <= 100 },
++        Mode("animation", "Animation") { item -> item.genres.any { it.contains("anim", ignoreCase = true) } },
++        Mode("feelgood", "Feel-good") { item -> item.genres.any { it.lowercase() in feelGood } },
++        Mode("thrills", "Thrills") { item -> item.genres.any { it.lowercase() in thrills } },
++    )
++
++    private val picked = mutableSetOf<String>()
++
++    fun isChoice(id: String?): Boolean = id?.startsWith(PREFIX) == true
++
++    /** The choices row, each choice shown on a backdrop from [art]. Null without art. */
++    fun row(art: List<MetaPreview>): CatalogRow? {
++        val pictures = art.mapNotNull { it.background ?: it.poster }.distinct()
++        if (pictures.isEmpty()) return null
++        val items = modes.mapIndexed { i, mode ->
++            val picture = pictures[i % pictures.size]
++            MetaPreview(
++                id = PREFIX + mode.key,
++                type = ContentType.MOVIE,
++                name = mode.label,
++                poster = picture,
++                posterShape = PosterShape.LANDSCAPE,
++                background = picture,
++                logo = null,
++                description = null,
++                releaseInfo = null,
++                imdbRating = null,
++                genres = emptyList(),
++                landscapePoster = picture,
++            )
++        }
++        return CatalogRow(
++            addonId = KhanFliXHomeRows.ADDON_ID,
++            addonName = "KhanFliX",
++            addonBaseUrl = "",
++            catalogId = ROW_ID,
++            catalogName = "What to watch today?",
++            type = ContentType.MOVIE,
++            items = items,
++            isLoading = false,
++            hasMore = false,
++            supportsSkip = false,
++        )
++    }
++
++    /** Picks a title for the choice [choiceId] from [rows]: (title, add-on base URL), or null. */
++    fun pick(choiceId: String, rows: List<CatalogRow>): Pair<MetaPreview, String>? {
++        val mode = modes.firstOrNull { PREFIX + it.key == choiceId } ?: return null
++        val candidates = rows
++            .filter { it.catalogId != ROW_ID }
++            .flatMap { row -> row.items.map { it to row.addonBaseUrl } }
++            .filter { (item, _) -> !isChoice(item.id) && item.name.isNotBlank() && mode.fits(item) }
++            .distinctBy { it.first.id }
++        if (candidates.isEmpty()) return null
++        val fresh = candidates.filter { it.first.id !in picked }
++        val pool = fresh.ifEmpty {
++            picked.removeAll(candidates.map { it.first.id }.toSet())
++            candidates
++        }
++        val choice = pool.random()
++        picked += choice.first.id
++        return choice
++    }
++
++    /** "1h 40m", "100 min", "1:40", "PT1H40M" -> minutes. */
++    internal fun minutes(runtime: String?): Int? {
++        val text = runtime?.trim()?.lowercase() ?: return null
++        Regex("""(\d+)\s*h(?:ours?|r)?\s*(\d+)?""").find(text)?.let { m ->
++            return m.groupValues[1].toInt() * 60 + (m.groupValues[2].toIntOrNull() ?: 0)
++        }
++        Regex("""^(\d+):(\d{1,2})""").find(text)?.let { m ->
++            return m.groupValues[1].toInt() * 60 + m.groupValues[2].toInt()
++        }
++        Regex("""pt(?:(\d+)h)?(?:(\d+)m)?""").find(text)?.let { m ->
++            val h = m.groupValues[1].toIntOrNull() ?: 0
++            val mm = m.groupValues[2].toIntOrNull() ?: 0
++            if (h + mm > 0) return h * 60 + mm
++        }
++        return Regex("""(\d+)""").find(text)?.groupValues?.get(1)?.toIntOrNull()
++    }
++}
+diff --git a/app/src/main/java/com/nuvio/tv/fork/KhanFliXSources.kt b/app/src/main/java/com/nuvio/tv/fork/KhanFliXSources.kt
+new file mode 100644
+index 000000000..f41d046b7
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/fork/KhanFliXSources.kt
+@@ -0,0 +1,175 @@
++package com.nuvio.tv.fork
++
++import android.content.Context
++import android.hardware.display.DisplayManager
++import android.view.Display
++import com.nuvio.tv.domain.model.Stream
++import java.util.Locale
++
++/**
++ * Fork: source ordering ideas from Notflix (DaoeZ/notflix 1.1), written for KhanFliX:
++ *  - sources the TV can't show (Dolby Vision-only on a screen without Dolby Vision, HDR on a screen
++ *    without HDR, 4K on a screen below 4K) go to the end of each add-on's list;
++ *  - sources tagged only with other audio languages go after the rest, so ones in your audio
++ *    language (Settings > Playback) come first;
++ *  - sources you played before get a "Last used" tag in the source list.
++ * The order is stable otherwise, so the add-on's own quality sorting is kept. Auto-play picks the
++ * first source of this order, so it follows the same rules.
++ */
++object KhanFliXSources {
++    private const val PREFS = "khanflix_sources"
++    private const val KEY_USED = "used"
++    private const val MAX_USED = 300
++    private const val CAPS_TTL_MS = 60_000L
++
++    private var appContext: Context? = null
++    @Volatile private var languageTags: List<Regex> = emptyList()
++    @Volatile private var used: LinkedHashSet<String> = LinkedHashSet()
++
++    private data class Caps(val dolbyVision: Boolean, val hdr: Boolean, val uhd: Boolean, val at: Long)
++    @Volatile private var caps: Caps? = null
++
++    fun init(context: Context) {
++        appContext = context.applicationContext
++        val saved = prefs()?.getString(KEY_USED, null).orEmpty()
++        used = LinkedHashSet(saved.split('\n').filter { it.isNotBlank() })
++    }
++
++    // ---- Ordering ----
++
++    fun rank(streams: List<Stream>): List<Stream> {
++        if (streams.size < 2) return streams
++        val c = displayCaps()
++        val tags = languageTags
++        return streams.withIndex().sortedWith(
++            compareBy<IndexedValue<Stream>>({ displayPenalty(it.value, c) }, { languagePenalty(it.value, tags) }, { it.index })
++        ).map { it.value }
++    }
++
++    private val dvRegex = Regex("""\b(DV|DoVi|Dolby[ ._-]?Vision)\b""", RegexOption.IGNORE_CASE)
++    private val hdrRegex = Regex("""\bHDR(10\+?|10Plus)?\b|\bHLG\b""", RegexOption.IGNORE_CASE)
++    private val uhdRegex = Regex("""\b(2160p|4K|UHD)\b""", RegexOption.IGNORE_CASE)
++
++    private fun text(stream: Stream): String = buildString {
++        append(stream.name.orEmpty()).append(' ')
++        append(stream.title.orEmpty()).append(' ')
++        append(stream.description.orEmpty()).append(' ')
++        append(stream.behaviorHints?.filename.orEmpty())
++    }
++
++    private fun displayPenalty(stream: Stream, c: Caps?): Int {
++        if (c == null) return 0
++        val t = text(stream)
++        val hasHdr = hdrRegex.containsMatchIn(t)
++        val dvOnly = dvRegex.containsMatchIn(t) && !hasHdr
++        return when {
++            dvOnly && !c.dolbyVision -> 1
++            hasHdr && !c.hdr -> 1
++            uhdRegex.containsMatchIn(t) && !c.uhd -> 1
++            else -> 0
++        }
++    }
++
++    private fun languagePenalty(stream: Stream, tags: List<Regex>): Int {
++        if (tags.isEmpty()) return 0
++        val t = text(stream)
++        if (tags.any { it.containsMatchIn(t) } || multiRegex.containsMatchIn(t)) return 0
++        // Tagged with another language and not ours: after the rest. Untagged stays put.
++        return if (LANGUAGES.values.any { re -> re.containsMatchIn(t) }) 1 else 0
++    }
++
++    private fun displayCaps(): Caps? {
++        caps?.let { if (System.currentTimeMillis() - it.at < CAPS_TTL_MS) return it }
++        val context = appContext ?: return null
++        val display = runCatching {
++            context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
++        }.getOrNull() ?: return null
++        val hdrTypes = runCatching {
++            @Suppress("DEPRECATION")
++            display.hdrCapabilities?.supportedHdrTypes?.toSet().orEmpty()
++        }.getOrDefault(emptySet())
++        val uhd = runCatching {
++            display.supportedModes.any { maxOf(it.physicalWidth, it.physicalHeight) >= 3840 }
++        }.getOrDefault(true)
++        val fresh = Caps(
++            dolbyVision = Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION in hdrTypes,
++            hdr = hdrTypes.any { it != Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION },
++            uhd = uhd,
++            at = System.currentTimeMillis(),
++        )
++        caps = fresh
++        return fresh
++    }
++
++    // ---- Audio language ----
++
++    private val multiRegex = Regex("""\b(MULTI|Multi[ ._-]?Audio|DUAL|Dual[ ._-]?Audio)\b""", RegexOption.IGNORE_CASE)
++
++    private fun langRegex(vararg words: String) =
++        Regex("""\b(${words.joinToString("|")})\b""", RegexOption.IGNORE_CASE)
++
++    private val LANGUAGES: Map<String, Regex> = mapOf(
++        "en" to langRegex("English", "ENG"),
++        "hi" to langRegex("Hindi", "HIN"),
++        "ur" to langRegex("Urdu", "URD"),
++        "pa" to langRegex("Punjabi", "PAN"),
++        "ta" to langRegex("Tamil", "TAM"),
++        "te" to langRegex("Telugu", "TEL"),
++        "ml" to langRegex("Malayalam", "MAL"),
++        "kn" to langRegex("Kannada", "KAN"),
++        "bn" to langRegex("Bengali", "Bangla", "BEN"),
++        "ar" to langRegex("Arabic", "ARA"),
++        "fr" to langRegex("French", "FRE", "FRA", "VFF", "VFQ", "TRUEFRENCH"),
++        "es" to langRegex("Spanish", "Español", "SPA", "ESP", "Latino", "Castellano"),
++        "pt" to langRegex("Portuguese", "POR", "Dublado"),
++        "it" to langRegex("Italian", "ITA"),
++        "de" to langRegex("German", "GER", "Deutsch"),
++        "ru" to langRegex("Russian", "RUS"),
++        "ja" to langRegex("Japanese", "JPN", "JAP"),
++        "ko" to langRegex("Korean", "KOR"),
++        "zh" to langRegex("Chinese", "Mandarin", "Cantonese", "CHI"),
++        "tr" to langRegex("Turkish", "TUR"),
++        "pl" to langRegex("Polish", "POL"),
++        "nl" to langRegex("Dutch", "NLD"),
++    )
++
++    /** From Settings > Playback's preferred and second audio language ("default"/"original" = none). */
++    fun setLanguages(primary: String?, secondary: String?) {
++        fun code(value: String?): String? = when (value?.lowercase()) {
++            null, "", "default", "original" -> null
++            "device" -> Locale.getDefault().language
++            else -> value.lowercase().substringBefore('-').substringBefore('_')
++        }
++        languageTags = listOfNotNull(code(primary), code(secondary)).distinct().mapNotNull { LANGUAGES[it] }
++    }
++
++    // ---- Last used ----
++
++    private fun identities(url: String?, filename: String?, infoHash: String?, fileIdx: Int?): List<String> =
++        buildList {
++            filename?.takeIf { it.isNotBlank() }?.let { add("f:${it.lowercase()}") }
++            infoHash?.takeIf { it.isNotBlank() }?.let { add("h:${it.lowercase()}:${fileIdx ?: -1}") }
++            url?.takeIf { it.isNotBlank() && filename.isNullOrBlank() && infoHash.isNullOrBlank() }?.let { add("u:$it") }
++        }
++
++    /** Called when a source starts playing (its link is saved for next time). */
++    fun markUsed(url: String?, filename: String?, infoHash: String?, fileIdx: Int?) {
++        val ids = identities(url, filename, infoHash, fileIdx)
++        if (ids.isEmpty()) return
++        val next = LinkedHashSet(used)
++        ids.forEach { next.remove(it); next.add(it) }
++        while (next.size > MAX_USED) next.remove(next.first())
++        used = next
++        prefs()?.edit()?.putString(KEY_USED, next.joinToString("\n"))?.apply()
++    }
++
++    fun wasUsed(stream: Stream): Boolean =
++        identities(stream.getStreamUrl(), stream.behaviorHints?.filename, stream.infoHash, stream.fileIdx)
++            .any { it in used }
++
++    /** The tag shown on a source card that played before. */
++    fun lastUsedLabel(stream: Stream): String? = if (wasUsed(stream)) "Last used" else null
++
++    private fun prefs() = appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
++
++}
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeScreen.kt
+index a26fcb9a9..2ce934bcc 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeScreen.kt
+@@ -142,8 +142,17 @@ fun HomeScreen(
+ 
+     val onNavigateToDetailStable = remember(onNavigateToDetail, viewModel) {
+         { itemId: String, itemType: String, addonBaseUrl: String ->
+-            viewModel.beginTrailerHandoff(itemId)
+-            onNavigateToDetail(itemId, itemType, addonBaseUrl)
++            // Fork: a "What to watch today?" choice opens a title picked for it (KhanFliXPicker.kt).
++            if (com.nuvio.tv.fork.KhanFliXPicker.isChoice(itemId)) {
++                com.nuvio.tv.fork.KhanFliXPicker.pick(itemId, viewModel.uiState.value.catalogRows)
++                    ?.let { (pick, baseUrl) ->
++                        viewModel.beginTrailerHandoff(pick.id)
++                        onNavigateToDetail(pick.id, pick.apiType, baseUrl)
++                    }
++            } else {
++                viewModel.beginTrailerHandoff(itemId)
++                onNavigateToDetail(itemId, itemType, addonBaseUrl)
++            }
+         }
+     }
+     val latestContinueWatchingClickAction = androidx.compose.runtime.rememberUpdatedState(uiState.continueWatchingClickAction)
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreen.kt
+index c4378b760..2a1f3ca60 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreen.kt
+@@ -1366,7 +1366,9 @@ private fun StreamsList(
+                     showAddonLogo = showAddonLogo,
+                     badgePlacement = badgePlacement,
+                     reserveBadgeSpace = hasBadgeRules && stream.badges.isEmpty(),
+-                    label = partySourceLabel.takeIf { isPartySource },
++                    // Fork: "Last used" on a source that played before (KhanFliXSources.kt).
++                    label = partySourceLabel.takeIf { isPartySource }
++                        ?: com.nuvio.tv.fork.KhanFliXSources.lastUsedLabel(stream),
+                     onClick = { onStreamSelected(stream) },
+                     focusRequester = when {
+                         shouldRestoreFocusedStream && index == focusedStreamIndex.coerceIn(0, (streams.lastIndex).coerceAtLeast(0)) -> restoreFocusRequester

@@ -2021,7 +2021,7 @@ index c9a65e584..ce4cd0482 100644
      }
  }
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
-index 651696820..a435223ae 100644
+index 651696820..055c08d9e 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
 @@ -94,6 +94,7 @@ import androidx.compose.ui.AbsoluteAlignment
@@ -2057,7 +2057,18 @@ index 651696820..a435223ae 100644
          if (postPlayRecommendationState.canReturnToPlayer && !uiState.playbackEnded) {
              returnToPlayerFromPostPlay()
              viewModel.hideControls()
-@@ -880,7 +897,7 @@ fun PlayerScreen(
+@@ -877,10 +894,18 @@ fun PlayerScreen(
+ 
+                 if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_UP) {
+                     when (keyEvent.nativeKeyEvent.keyCode) {
++                        // Fork: short OK = play / pause on release; held OK = 2x/3x (KhanFliXHoldSpeed.kt).
++                        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
++                            if (com.nuvio.tv.fork.KhanFliXHoldSpeed.onUp(
++                                    setSpeed = { viewModel.onEvent(PlayerEvent.OnSetPlaybackSpeed(it)) },
++                                    togglePlay = { viewModel.onEvent(PlayerEvent.OnPlayPause) }
++                                )
++                            ) return@onKeyEvent true
++                        }
                          KeyEvent.KEYCODE_DPAD_LEFT,
                          KeyEvent.KEYCODE_DPAD_RIGHT -> {
                              if (!uiState.showControls) {
@@ -2066,21 +2077,29 @@ index 651696820..a435223ae 100644
                                  return@onKeyEvent true
                              }
                          }
-@@ -911,7 +928,12 @@ fun PlayerScreen(
+@@ -911,7 +936,20 @@ fun PlayerScreen(
                      when (keyEvent.nativeKeyEvent.keyCode) {
                          KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                              if (!uiState.showControls) {
 -                                viewModel.onEvent(PlayerEvent.OnPlayPause)
 +                                if (viewModel.uiState.value.pendingPreviewSeekPosition != null) {
 +                                    // OK while a tap seek waits: commit it now.
-+                                    viewModel.onEvent(PlayerEvent.OnCommitPreviewSeek)
++                                    if (keyEvent.nativeKeyEvent.repeatCount == 0) {
++                                        viewModel.onEvent(PlayerEvent.OnCommitPreviewSeek)
++                                    }
 +                                } else {
-+                                    viewModel.onEvent(PlayerEvent.OnPlayPause)
++                                    // Fork: play / pause happens on release, so a hold can speed up.
++                                    com.nuvio.tv.fork.KhanFliXHoldSpeed.onDown(
++                                        repeatCount = keyEvent.nativeKeyEvent.repeatCount,
++                                        isPlaying = uiState.isPlaying,
++                                        currentSpeed = uiState.playbackSpeed,
++                                        setSpeed = { viewModel.onEvent(PlayerEvent.OnSetPlaybackSpeed(it)) }
++                                    )
 +                                }
                                  true
                              } else {
                                  // Let the focused button handle it
-@@ -929,7 +951,12 @@ fun PlayerScreen(
+@@ -929,7 +967,12 @@ fun PlayerScreen(
                                      repeatCount = keyEvent.nativeKeyEvent.repeatCount,
                                      forward = !isLeft
                                  )
@@ -2094,7 +2113,27 @@ index 651696820..a435223ae 100644
                                  true
                              } else {
                                  // Let focus system handle navigation when controls are visible
-@@ -1789,7 +1816,8 @@ fun PlayerScreen(
+@@ -1331,6 +1374,19 @@ fun PlayerScreen(
+             )
+         }
+ 
++        // Fork: "2x >>" while OK is held (KhanFliXHoldSpeed.kt).
++        com.nuvio.tv.fork.KhanFliXHoldSpeed.Badge(
++            modifier = Modifier
++                .align(Alignment.TopCenter)
++                .padding(top = 48.dp)
++                .zIndex(2.5f)
++        )
++        DisposableEffect(Unit) {
++            onDispose {
++                com.nuvio.tv.fork.KhanFliXHoldSpeed.reset { viewModel.onEvent(PlayerEvent.OnSetPlaybackSpeed(it)) }
++            }
++        }
++
+         PauseOverlay(
+             visible = uiState.showPauseOverlay && uiState.error == null &&
+                 !uiState.showLoadingOverlay && !postPlayRecommendationState.isVisible,
+@@ -1789,7 +1845,8 @@ fun PlayerScreen(
              SeekOverlayHost(
                  viewModel = viewModel,
                  chapters = uiState.chapters,
@@ -2104,7 +2143,7 @@ index 651696820..a435223ae 100644
              )
          }
  
-@@ -3018,73 +3046,100 @@ private fun PlayerControlsOverlay(
+@@ -3018,73 +3075,100 @@ private fun PlayerControlsOverlay(
                  .padding(horizontal = NuvioTheme.spacing.xxl, vertical = NuvioTheme.spacing.xl)
          ) {
              val skipIntroVisible = uiState.activeSkipInterval != null
@@ -2261,7 +2300,7 @@ index 651696820..a435223ae 100644
              }
  
              Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
-@@ -3110,7 +3165,7 @@ private fun PlayerControlsOverlay(
+@@ -3110,7 +3194,7 @@ private fun PlayerControlsOverlay(
                          PlayerControlsProgressBarHost(
                              viewModel = viewModel,
                              chapters = uiState.chapters,
@@ -2270,7 +2309,7 @@ index 651696820..a435223ae 100644
                              focusRequester = progressBarFocusRequester,
                              upFocusRequester = progressBarUpFocusRequester,
                              downFocusRequester = playPauseFocusRequester,
-@@ -3371,6 +3426,8 @@ private fun PlayerControlsOverlay(
+@@ -3371,6 +3455,8 @@ private fun PlayerControlsOverlay(
      }
  }
  
@@ -2279,7 +2318,7 @@ index 651696820..a435223ae 100644
  @Composable
  private fun PlayerControlsProgressBarHost(
      viewModel: PlayerViewModel,
-@@ -3392,18 +3449,27 @@ private fun PlayerControlsProgressBarHost(
+@@ -3392,18 +3478,27 @@ private fun PlayerControlsProgressBarHost(
          chapters = chapters,
          currentPosition = playbackTimeline.currentPosition,
          duration = playbackTimeline.duration,
@@ -2311,7 +2350,7 @@ index 651696820..a435223ae 100644
          bufferedPosition = playbackTimeline.bufferedPosition
      )
  }
-@@ -3548,7 +3614,7 @@ private fun ControlButton(
+@@ -3548,7 +3643,7 @@ private fun ControlButton(
  private fun ProgressBar(
      currentPosition: Long,
      duration: Long,
@@ -2320,7 +2359,7 @@ index 651696820..a435223ae 100644
      onSeekCommit: () -> Unit,
      focusRequester: FocusRequester? = null,
      upFocusRequester: FocusRequester? = null,
-@@ -3671,7 +3737,8 @@ private fun ProgressBar(
+@@ -3671,7 +3766,8 @@ private fun ProgressBar(
                                  PlayerScrubRates.deltaMsForKeyRepeat(
                                      repeatCount = keyEvent.nativeKeyEvent.repeatCount,
                                      forward = false
@@ -2330,7 +2369,7 @@ index 651696820..a435223ae 100644
                              )
                              true
                          }
-@@ -3680,7 +3747,8 @@ private fun ProgressBar(
+@@ -3680,7 +3776,8 @@ private fun ProgressBar(
                                  PlayerScrubRates.deltaMsForKeyRepeat(
                                      repeatCount = keyEvent.nativeKeyEvent.repeatCount,
                                      forward = true
@@ -2340,7 +2379,7 @@ index 651696820..a435223ae 100644
                              )
                              true
                          }
-@@ -3747,21 +3815,34 @@ private fun SeekOverlay(
+@@ -3747,21 +3844,34 @@ private fun SeekOverlay(
      duration: Long,
      bufferedPosition: Long = 0L,
      chapters: List<PlayerChapter> = emptyList(),
@@ -2378,7 +2417,7 @@ index 651696820..a435223ae 100644
                  onSeekCommit = {},
                  bufferedPosition = bufferedPosition,
                  chapters = chapters
-@@ -3788,16 +3869,20 @@ private fun SeekOverlay(
+@@ -3788,16 +3898,20 @@ private fun SeekOverlay(
  private fun SeekOverlayHost(
      viewModel: PlayerViewModel,
      chapters: List<PlayerChapter>,

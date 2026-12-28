@@ -225,7 +225,7 @@ index 000000000..d790e516f
 +@Composable
 +fun khanflixStyleOn(): Boolean = KhanFliXStyle.enabled.collectAsState().value
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt b/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt
-index 9aef07536..cbe028c25 100644
+index 9aef07536..f2634da40 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt
 @@ -416,7 +416,10 @@ private fun ModernCatalogRowItem(
@@ -259,11 +259,19 @@ index 9aef07536..cbe028c25 100644
      } else if (useLandscapeOverlayTreatment && !isCollectionFolder) {
          if (effectiveIgnoreLandscapePoster) {
              effectiveBackdropUrl ?: item.heroPreview.poster
-@@ -1544,6 +1552,30 @@ private fun ModernCarouselCard(
+@@ -1544,6 +1552,38 @@ private fun ModernCarouselCard(
                  )
              }
  
 +            // Fork: KhanFliX gold frame on folder tiles (KhanFliXLook.kt).
++            // Fork: "What to watch today?" choices carry their name on the picture.
++            if (com.nuvio.tv.fork.KhanFliXPicker.isChoice(item.metaPreview?.id)) {
++                com.nuvio.tv.fork.KhanFliXFolderFace(
++                    title = item.title,
++                    hasPicture = true,
++                    modifier = Modifier.matchParentSize()
++                )
++            }
 +            if (isCollectionFolder) {
 +                if (khanflixFolderFace) {
 +                    com.nuvio.tv.fork.KhanFliXFolderFace(
@@ -290,7 +298,7 @@ index 9aef07536..cbe028c25 100644
              if (isWatched) {
                  WatchedMarker(
                      modifier = Modifier
-@@ -1570,7 +1602,9 @@ private fun ModernCarouselCard(
+@@ -1570,7 +1610,9 @@ private fun ModernCarouselCard(
          ) {
              renderCard()
              val reservesLabelSpace = item.imageUrl.isPlaceholder()

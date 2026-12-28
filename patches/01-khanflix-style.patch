@@ -1,13 +1,14 @@
 diff --git a/app/src/main/java/com/nuvio/tv/NuvioApplication.kt b/app/src/main/java/com/nuvio/tv/NuvioApplication.kt
-index 856f9d044..2d3182b75 100644
+index 856f9d044..10a1cca65 100644
 --- a/app/src/main/java/com/nuvio/tv/NuvioApplication.kt
 +++ b/app/src/main/java/com/nuvio/tv/NuvioApplication.kt
-@@ -117,6 +117,8 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
+@@ -117,6 +117,9 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
      override fun onCreate() {
          // Before super.onCreate(): Hilt creates injected services there, and the budget is read once.
          MemoryBudget.init(this)
 +        // Fork: KhanFliX Style is read before the first screen draws.
 +        com.nuvio.tv.fork.KhanFliXStyle.init(this)
++        com.nuvio.tv.fork.KhanFliXSources.init(this)
          super.onCreate()
          registerActivityLifecycleCallbacks(com.nuvio.tv.core.usenet.UsenetAppLifecycle())
          registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
