@@ -1,9 +1,9 @@
 diff --git a/app/src/main/java/com/nuvio/tv/fork/KhanFliXHomeRows.kt b/app/src/main/java/com/nuvio/tv/fork/KhanFliXHomeRows.kt
 new file mode 100644
-index 000000000..5aa923c59
+index 000000000..d37bf3001
 --- /dev/null
 +++ b/app/src/main/java/com/nuvio/tv/fork/KhanFliXHomeRows.kt
-@@ -0,0 +1,315 @@
+@@ -0,0 +1,434 @@
 +package com.nuvio.tv.fork
 +
 +import android.util.Log
@@ -138,6 +138,82 @@ index 000000000..5aa923c59
 +    @Volatile private var loadedSeed: String? = null
 +    @Volatile private var loading = false
 +    @Volatile private var latestRequest: Triple<String, String, String>? = null
++    @Volatile private var latestKids: Boolean = false
++
++    /** Kids profiles are the ones with "kid" in their name (Nuvio profiles have no kids flag). */
++    fun isKidsProfile(name: String?): Boolean = name?.contains("kid", ignoreCase = true) == true
++
++    private val kidMovieRatings = setOf("G", "PG", "TV-Y", "TV-Y7", "TV-G", "TV-PG")
++    private val kidShowRatings = setOf("TV-Y", "TV-Y7", "TV-G", "TV-PG", "G", "PG")
++    private const val DIGITAL = 4
++    private const val PHYSICAL = 5
++    private const val TV = 6
++
++    /** First [count] items, in order, that pass [keep] (checked in parallel). */
++    private suspend fun List<JSONObject>.filterOrdered(count: Int, keep: suspend (JSONObject) -> Boolean): List<JSONObject> =
++        kotlinx.coroutines.coroutineScope {
++            val checks = map { json -> async { idLookups.withPermit { runCatching { keep(json) }.getOrDefault(false) } } }
++            zip(checks).filter { (_, ok) -> ok.await() }.map { it.first }.take(count)
++        }
++
++    private fun pages(path: String, key: String, count: Int): List<JSONObject> =
++        (1..count).flatMap { page -> results("$path${if ('?' in path) '&' else '?'}page=$page", key) }
++            .distinctBy { it.optInt("id") }
++
++    /**
++     * A film for the Top 10: out on digital, disc or TV somewhere already (not only in cinemas,
++     * where the only copies are cam recordings); for [kids] also rated G or PG in the US or Canada.
++     */
++    private fun movieAllowed(tmdbId: Int, key: String, kids: Boolean): Boolean {
++        if (tmdbId <= 0) return false
++        val countries = json("movie/$tmdbId/release_dates", key)?.optJSONArray("results") ?: return false
++        val today = LocalDate.now().toString()
++        var homeRelease = false
++        var kidRated = false
++        for (i in 0 until countries.length()) {
++            val country = countries.getJSONObject(i)
++            val code = country.optString("iso_3166_1")
++            val dates = country.optJSONArray("release_dates") ?: continue
++            for (j in 0 until dates.length()) {
++                val date = dates.getJSONObject(j)
++                val type = date.optInt("type")
++                if (type in setOf(DIGITAL, PHYSICAL, TV) && date.optString("release_date").take(10) <= today) {
++                    homeRelease = true
++                }
++                if ((code == "US" || code == "CA") && date.optString("certification").trim() in kidMovieRatings) {
++                    kidRated = true
++                }
++            }
++        }
++        return homeRelease && (!kids || kidRated)
++    }
++
++    /** A show rated TV-Y to TV-PG in the US or Canada. */
++    private fun showKidSafe(tmdbId: Int, key: String): Boolean {
++        if (tmdbId <= 0) return false
++        val ratings = json("tv/$tmdbId/content_ratings", key)?.optJSONArray("results") ?: return false
++        return (0 until ratings.length()).any { i ->
++            val r = ratings.getJSONObject(i)
++            r.optString("iso_3166_1") in setOf("US", "CA") && r.optString("rating").trim() in kidShowRatings
++        }
++    }
++
++    /** Kid-safe check for a TMDB result of either kind (rating only; no release rule). */
++    private fun kidSafe(json: JSONObject, key: String): Boolean {
++        val isShow = json.has("first_air_date") || json.optString("media_type") == "tv"
++        return if (isShow) showKidSafe(json.optInt("id"), key) else kidRatedMovie(json.optInt("id"), key)
++    }
++
++    private fun kidRatedMovie(tmdbId: Int, key: String): Boolean {
++        if (tmdbId <= 0) return false
++        val countries = json("movie/$tmdbId/release_dates", key)?.optJSONArray("results") ?: return false
++        return (0 until countries.length()).any { i ->
++            val c = countries.getJSONObject(i)
++            val dates = c.optJSONArray("release_dates")
++            c.optString("iso_3166_1") in setOf("US", "CA") && dates != null &&
++                (0 until dates.length()).any { j -> dates.getJSONObject(j).optString("certification").trim() in kidMovieRatings }
++        }
++    }
 +
 +    /** Is this one of the KhanFliX rows? */
 +    fun isKhanFliXRow(row: CatalogRow): Boolean = row.addonId == ADDON_ID
@@ -146,12 +222,26 @@ index 000000000..5aa923c59
 +     * Loads (or refreshes, every 6 hours or when the last-watched title changes) the rows.
 +     * [lastWatched] is (IMDb id, "movie"/"series", name) of the newest Continue Watching entry.
 +     */
-+    fun refresh(scope: CoroutineScope, tmdb: TmdbService, lastWatched: Triple<String, String, String>?) {
++    fun refresh(
++        scope: CoroutineScope,
++        tmdb: TmdbService,
++        lastWatched: Triple<String, String, String>?,
++        kids: Boolean = latestKids,
++    ) {
 +        val key = BuildConfig.TMDB_API_KEY
 +        if (key.isBlank()) return
 +        latestRequest = lastWatched
++        // Switching between a Kids and an adult profile: drop the other profile's rows at once.
++        if (kids != latestKids && tmdbRows.isNotEmpty()) {
++            tmdbRows = emptyList()
++            movieRanks = emptyMap(); showRanks = emptyMap(); topRanks = emptyMap()
++            comingSoonIds = emptySet()
++            publish()
++        }
++        latestKids = kids
 +        if (loading) return
-+        val seed = lastWatched?.first
++        // Fork: a Kids profile gets its own, kid-safe rows.
++        val seed = "${lastWatched?.first}|kids=$kids"
 +        val fresh = System.currentTimeMillis() - loadedAt < REFRESH_MS
 +        if (fresh && seed == loadedSeed) return
 +        loading = true
@@ -159,8 +249,18 @@ index 000000000..5aa923c59
 +            try {
 +                val today = LocalDate.now()
 +                val soon = today.plusDays(60)
-+                val topMovies = async { results("trending/movie/day", key).take(10) }
-+                val topShows = async { results("trending/tv/day", key).take(10) }
++                // Top 10 Movies: only films out on digital, disc or TV (no cinema-only / cam
++                // releases); for Kids, also only G / PG. Top 10 Shows for Kids: TV-Y to TV-PG.
++                val topMovies = async {
++                    pages("trending/movie/day", key, 3).filterOrdered(10) { json ->
++                        movieAllowed(json.optInt("id"), key, kids)
++                    }
++                }
++                val topShows = async {
++                    pages("trending/tv/day", key, if (kids) 3 else 1).filterOrdered(10) { json ->
++                        !kids || showKidSafe(json.optInt("id"), key)
++                    }
++                }
 +                val comingMovies = async {
 +                    results(
 +                        "discover/movie?region=CA&with_release_type=3|2|4&sort_by=popularity.desc" +
@@ -186,12 +286,18 @@ index 000000000..5aa923c59
 +
 +                val movies = toPreviews(topMovies.await(), ContentType.MOVIE, tmdb)
 +                val shows = toPreviews(topShows.await(), ContentType.SERIES, tmdb)
++                val comingRaw = interleave(comingMovies.await(), comingShows.await())
 +                val coming = toPreviews(
-+                    interleave(comingMovies.await(), comingShows.await()).take(20),
++                    if (kids) comingRaw.filterOrdered(20) { kidSafe(it, key) } else comingRaw.take(20),
 +                    null,
 +                    tmdb,
 +                )
-+                val liked = because?.await()?.let { toPreviews(it, null, tmdb) }.orEmpty()
++                val likedRaw = because?.await().orEmpty()
++                val liked = toPreviews(
++                    if (kids) likedRaw.filterOrdered(20) { kidSafe(it, key) } else likedRaw,
++                    null,
++                    tmdb,
++                )
 +
 +                val built = buildList {
 +                    if (liked.isNotEmpty() && lastWatched != null) {
@@ -217,7 +323,8 @@ index 000000000..5aa923c59
 +                loading = false
 +                // A newer last-watched title arrived while loading: load again for it.
 +                val latest = latestRequest
-+                if (latest?.first != loadedSeed && loadedAt > 0) refresh(scope, tmdb, latest)
++                val latestSeed = "${latest?.first}|kids=$latestKids"
++                if (latestSeed != loadedSeed && loadedAt > 0) refresh(scope, tmdb, latest, latestKids)
 +            }
 +        }
 +    }
@@ -304,6 +411,18 @@ index 000000000..5aa923c59
 +        )
 +    }
 +
++    private fun json(path: String, key: String): JSONObject? {
++        val separator = if ('?' in path) '&' else '?'
++        val request = Request.Builder()
++            .url("https://api.themoviedb.org/3/$path${separator}api_key=$key")
++            .build()
++        return runCatching {
++            http.newCall(request).execute().use { response ->
++                if (!response.isSuccessful) null else JSONObject(response.body?.string().orEmpty())
++            }
++        }.getOrNull()
++    }
++
 +    private fun results(path: String, key: String): List<JSONObject> {
 +        val separator = if ('?' in path) '&' else '?'
 +        val request = Request.Builder()
@@ -320,7 +439,7 @@ index 000000000..5aa923c59
 +    }
 +}
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModel.kt b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModel.kt
-index e943739ff..49ddcd331 100644
+index e943739ff..dd274a402 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModel.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModel.kt
 @@ -453,6 +453,8 @@ class HomeViewModel @Inject constructor(
@@ -332,7 +451,7 @@ index e943739ff..49ddcd331 100644
              observeContinueWatchingSortMode()
              observeRewatchRuns()
              loadHomeCatalogOrderPreference()
-@@ -1332,6 +1334,45 @@ class HomeViewModel @Inject constructor(
+@@ -1332,6 +1334,52 @@ class HomeViewModel @Inject constructor(
  
      private suspend fun updateCatalogRows() = updateCatalogRowsPipeline()
  
@@ -351,7 +470,14 @@ index e943739ff..49ddcd331 100644
 +                        ?.let { Triple(it.contentId, it.contentType, it.name) }
 +                }
 +                .distinctUntilChanged()
-+                .collect { last -> com.nuvio.tv.fork.KhanFliXHomeRows.refresh(viewModelScope, tmdbService, last) }
++                // Fork: Kids profiles get kid-safe rows, so the profile is part of the key.
++                .combine(profileManager.activeProfileId) { last, _ ->
++                    last to com.nuvio.tv.fork.KhanFliXHomeRows.isKidsProfile(profileManager.activeProfile?.name)
++                }
++                .distinctUntilChanged()
++                .collect { (last, kids) ->
++                    com.nuvio.tv.fork.KhanFliXHomeRows.refresh(viewModelScope, tmdbService, last, kids)
++                }
 +        }
 +        // Fork: source order follows your audio language (KhanFliXSources.kt).
 +        viewModelScope.launch {
