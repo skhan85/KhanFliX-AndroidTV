@@ -1,9 +1,9 @@
 diff --git a/app/src/main/java/com/nuvio/tv/fork/KhanFliXCardTags.kt b/app/src/main/java/com/nuvio/tv/fork/KhanFliXCardTags.kt
 new file mode 100644
-index 000000000..a9ff85e56
+index 000000000..350bfe825
 --- /dev/null
 +++ b/app/src/main/java/com/nuvio/tv/fork/KhanFliXCardTags.kt
-@@ -0,0 +1,50 @@
+@@ -0,0 +1,61 @@
 +package com.nuvio.tv.fork
 +
 +import androidx.compose.foundation.background
@@ -23,17 +23,18 @@ index 000000000..a9ff85e56
 +
 +/**
 + * Fork: the tags KhanFliX puts on posters, as on iPhone and Apple TV — the small "TOP / 10" box
-+ * on titles in today's Top 10, and "COMING SOON" on the Coming Soon row's titles. Violet in
-+ * KhanFliX Style, red otherwise. Draws nothing for other titles.
++ * on titles in today's Top 10 (not on the Top 10 rows themselves, which have big numbers),
++ * "NEW EPISODE" on shows from the New Episodes row, and "COMING SOON" on the Coming Soon row's
++ * titles. Violet in KhanFliX Style, red otherwise. Draws nothing for other titles.
 + */
 +@Composable
-+fun KhanFliXCardTag(itemId: String, modifier: Modifier = Modifier) {
++fun KhanFliXCardTag(itemId: String, modifier: Modifier = Modifier, itemKey: String? = null) {
 +    // Read the rows so the tags appear when they finish loading.
 +    KhanFliXHomeRows.rows.collectAsState().value
 +    val khanflixStyle = KhanFliXStyle.enabled.collectAsState().value
 +    val fill = if (khanflixStyle) KhanFliXStyle.violet else Color(0xFFDB1419)
 +    when {
-+        KhanFliXHomeRows.topRanks.containsKey(itemId) -> Column(
++        KhanFliXHomeRows.topRanks.containsKey(itemId) && !KhanFliXHomeRows.isOnTopRow(itemKey) -> Column(
 +            modifier = modifier
 +                .background(fill, RoundedCornerShape(3.dp))
 +                .padding(horizontal = 5.dp, vertical = 2.dp),
@@ -43,6 +44,16 @@ index 000000000..a9ff85e56
 +            Text("TOP", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Black)
 +            Text("10", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
 +        }
++        KhanFliXHomeRows.isOnTopRow(itemKey) -> Unit
++        itemId in KhanFliXHomeRows.newEpisodeIds -> Text(
++            text = "NEW EPISODE",
++            color = Color.White,
++            fontSize = 10.sp,
++            fontWeight = FontWeight.Bold,
++            modifier = modifier
++                .background(fill, RoundedCornerShape(3.dp))
++                .padding(horizontal = 6.dp, vertical = 2.dp),
++        )
 +        itemId in KhanFliXHomeRows.comingSoonIds -> Text(
 +            text = "COMING SOON",
 +            color = Color.White,
@@ -54,18 +65,155 @@ index 000000000..a9ff85e56
 +        )
 +    }
 +}
+diff --git a/app/src/main/java/com/nuvio/tv/fork/KhanFliXLook.kt b/app/src/main/java/com/nuvio/tv/fork/KhanFliXLook.kt
+new file mode 100644
+index 000000000..fb05398ee
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/fork/KhanFliXLook.kt
+@@ -0,0 +1,113 @@
++package com.nuvio.tv.fork
++
++import androidx.compose.foundation.background
++import androidx.compose.foundation.border
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.PlayArrow
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.collectAsState
++import androidx.compose.runtime.remember
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawBehind
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.Shape
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.text.drawText
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.rememberTextMeasurer
++import androidx.compose.ui.unit.Dp
++import androidx.compose.ui.unit.dp
++import androidx.tv.material3.Icon
++import kotlin.math.cos
++import kotlin.math.sin
++
++/**
++ * Fork: pieces of the iPhone / Apple TV KhanFliX look for Android TV Home:
++ *  - [rankModifier]: the big Top 10 number beside each card on the Top 10 rows (black with a
++ *    white outline, as in KhanFliX NeXt's `KhanFliXRankNumber`);
++ *  - [KhanFliXPlayCircle]: the play circle in the middle of Continue Watching cards;
++ *  - [KhanFliXFolderFrame]: the thin gold frame on collection folder tiles.
++ * All of them only draw in KhanFliX Style.
++ */
++object KhanFliXLook {
++    /**
++     * Adds room on the card's left and draws its Top 10 number there, when the card ([itemKey])
++     * is on a Top 10 row. Other cards get [Modifier] unchanged.
++     */
++    @Composable
++    fun rankModifier(itemKey: String, itemId: String?, cardHeight: Dp): Modifier {
++        KhanFliXHomeRows.rows.collectAsState().value
++        if (!KhanFliXStyle.enabled.collectAsState().value) return Modifier
++        val rank = KhanFliXHomeRows.rankFor(itemKey, itemId) ?: return Modifier
++        val measurer = rememberTextMeasurer()
++        val density = LocalDensity.current
++        val fontSize = with(density) { (cardHeight * 0.62f).toSp() }
++        val layout = remember(rank, fontSize) {
++            measurer.measure(
++                text = rank.toString(),
++                style = TextStyle(
++                    fontSize = fontSize,
++                    fontWeight = FontWeight.Black,
++                    letterSpacing = if (rank == 10) fontSize * -0.08f else fontSize * 0f,
++                ),
++            )
++        }
++        val outline = with(density) { 3.dp.toPx() }
++        // Tucked slightly under the card, as on iPhone.
++        val room = with(density) { (layout.size.width.toDp() * 0.82f) + 4.dp }
++        val cardHeightPx = with(density) { cardHeight.toPx() }
++        return Modifier
++            .drawBehind {
++                val top = cardHeightPx - layout.size.height * 0.92f
++                for (step in 0 until 8) {
++                    val angle = step * Math.PI / 4
++                    drawText(
++                        layout,
++                        color = Color.White.copy(alpha = 0.85f),
++                        topLeft = Offset((cos(angle) * outline).toFloat(), top + (sin(angle) * outline).toFloat()),
++                    )
++                }
++                drawText(layout, color = Color.Black, topLeft = Offset(0f, top))
++            }
++            .padding(start = room)
++    }
++}
++
++/** The play circle in the middle of a Continue Watching card (KhanFliX Style only). */
++@Composable
++fun KhanFliXPlayCircle(modifier: Modifier = Modifier, size: Dp) {
++    if (!KhanFliXStyle.enabled.collectAsState().value) return
++    Box(
++        modifier = modifier
++            .size(size)
++            .background(Color.Black.copy(alpha = 0.35f), CircleShape)
++            .border(2.dp, Color.White, CircleShape),
++        contentAlignment = Alignment.Center,
++    ) {
++        Icon(
++            imageVector = Icons.Filled.PlayArrow,
++            contentDescription = null,
++            tint = Color.White,
++            modifier = Modifier.size(size * 0.55f),
++        )
++    }
++}
++
++/** The thin gold frame on a collection folder tile (KhanFliX Style only). */
++@Composable
++fun KhanFliXFolderFrame(modifier: Modifier, shape: Shape) {
++    if (!KhanFliXStyle.enabled.collectAsState().value) return
++    Box(modifier.border(1.dp, KhanFliXStyle.gold.copy(alpha = 0.28f), shape))
++}
++
++/** In KhanFliX Style a folder tile with a picture shows no caption, as on iPhone. */
++@Composable
++fun khanflixHidesFolderCaption(isFolder: Boolean, hasPicture: Boolean): Boolean =
++    isFolder && hasPicture && KhanFliXStyle.enabled.collectAsState().value
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt b/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt
-index 9aef07536..d1cb0536b 100644
+index 9aef07536..e173d6a80 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt
-@@ -1544,6 +1544,17 @@ private fun ModernCarouselCard(
+@@ -416,7 +416,10 @@ private fun ModernCatalogRowItem(
+         cardCornerRadius = posterCardCornerRadius,
+         cardWidth = cardMetrics.width,
+         cardHeight = cardMetrics.height,
+-        modifier = modifier,
++        // Fork: the big Top 10 number beside cards on the KhanFliX Top 10 rows.
++        modifier = modifier.then(
++            com.nuvio.tv.fork.KhanFliXLook.rankModifier(item.key, item.metaPreview?.id, cardMetrics.height)
++        ),
+         focusedPosterBackdropExpandEnabled = effectiveExpandEnabled,
+         isBackdropExpanded = effectiveBackdropExpanded,
+         playTrailerInExpandedCard = playTrailerInExpandedCard,
+@@ -1544,6 +1547,23 @@ private fun ModernCarouselCard(
                  )
              }
  
-+            // Fork: KhanFliX tags — TOP 10 box / COMING SOON (KhanFliXCardTags.kt).
++            // Fork: KhanFliX gold frame on folder tiles (KhanFliXLook.kt).
++            if (isCollectionFolder) {
++                com.nuvio.tv.fork.KhanFliXFolderFrame(Modifier.matchParentSize(), cardShape)
++            }
++
++            // Fork: KhanFliX tags — TOP 10 box / NEW EPISODE / COMING SOON (KhanFliXCardTags.kt).
 +            item.metaPreview?.id?.let { itemId ->
 +                com.nuvio.tv.fork.KhanFliXCardTag(
 +                    itemId = itemId,
++                    itemKey = item.key,
 +                    modifier = Modifier
 +                        .align(Alignment.TopStart)
 +                        .padding(start = NuvioTheme.spacing.sm, top = NuvioTheme.spacing.sm)
@@ -76,3 +224,17 @@ index 9aef07536..d1cb0536b 100644
              if (isWatched) {
                  WatchedMarker(
                      modifier = Modifier
+@@ -1570,7 +1590,12 @@ private fun ModernCarouselCard(
+         ) {
+             renderCard()
+             val reservesLabelSpace = item.imageUrl.isPlaceholder()
+-            if (item.title.isNotBlank() || reservesLabelSpace) {
++            // Fork: no caption under folder tiles with a picture in KhanFliX Style.
++            val khanflixNoCaption = com.nuvio.tv.fork.khanflixHidesFolderCaption(
++                isFolder = isCollectionFolder,
++                hasPicture = !item.imageUrl.isNullOrBlank() && payload?.coverEmoji.isNullOrBlank()
++            )
++            if ((item.title.isNotBlank() || reservesLabelSpace) && !khanflixNoCaption) {
+                 val resolvedLabelTitleStyle = remember(item.title, labelTitleStyle) {
+                     labelTitleStyle.copy(textDirection = item.title.contentTextDirection())
+                 }

@@ -85,10 +85,25 @@ index 000000000..5c9e66cea
 +        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 +}
 diff --git a/app/src/main/java/com/nuvio/tv/ui/components/ContinueWatchingSection.kt b/app/src/main/java/com/nuvio/tv/ui/components/ContinueWatchingSection.kt
-index 92f149953..eea0b5855 100644
+index 92f149953..ca60f3646 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/components/ContinueWatchingSection.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/components/ContinueWatchingSection.kt
-@@ -898,7 +898,7 @@ fun ContinueWatchingCard(
+@@ -830,6 +830,14 @@ fun ContinueWatchingCard(
+ 
+                 if (item.shufflePlayback) EpisodeShuffleBadge(Modifier.align(Alignment.TopStart))
+ 
++                // Fork: KhanFliX play circle, as on iPhone (KhanFliXLook.kt).
++                if (!isPosterStyle) {
++                    com.nuvio.tv.fork.KhanFliXPlayCircle(
++                        modifier = Modifier.align(Alignment.Center),
++                        size = imageHeight * 0.3f
++                    )
++                }
++
+                 // Content info at bottom
+                 if (!textBelowArtwork) {
+                     Column(
+@@ -898,7 +906,7 @@ fun ContinueWatchingCard(
                                      .fillMaxWidth(progressFraction)
                                      .clip(RoundedCornerShape(1.5.dp))
                                      .height(3.dp)
@@ -97,7 +112,7 @@ index 92f149953..eea0b5855 100644
                              )
                          }
                      }
-@@ -1100,7 +1100,7 @@ private fun WideCardContent(
+@@ -1100,7 +1108,7 @@ private fun WideCardContent(
                              .fillMaxWidth(progressFraction)
                              .clip(RoundedCornerShape(1.5.dp))
                              .height(3.dp)

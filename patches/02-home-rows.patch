@@ -1,14 +1,16 @@
 diff --git a/app/src/main/java/com/nuvio/tv/fork/KhanFliXHomeRows.kt b/app/src/main/java/com/nuvio/tv/fork/KhanFliXHomeRows.kt
 new file mode 100644
-index 000000000..b04a0dff6
+index 000000000..9a5826322
 --- /dev/null
 +++ b/app/src/main/java/com/nuvio/tv/fork/KhanFliXHomeRows.kt
-@@ -0,0 +1,243 @@
+@@ -0,0 +1,312 @@
 +package com.nuvio.tv.fork
 +
 +import android.util.Log
 +import com.nuvio.tv.BuildConfig
 +import com.nuvio.tv.core.tmdb.TmdbService
++import com.nuvio.tv.core.util.parseEpisodeReleaseInstant
++import com.nuvio.tv.domain.model.CalendarSeries
 +import com.nuvio.tv.domain.model.CatalogRow
 +import com.nuvio.tv.domain.model.ContentType
 +import com.nuvio.tv.domain.model.MetaPreview
@@ -31,13 +33,14 @@ index 000000000..b04a0dff6
 +import java.util.concurrent.TimeUnit
 +
 +/**
-+ * Fork: the KhanFliX Home rows, as on iPhone and Apple TV — "Top 10 Movies Today", "Top 10 Shows
-+ * Today" (TMDB trending, day), "Coming Soon" (films and shows starting in the next 60 days) and
-+ * "Because you watched <title>" (TMDB recommendations for the last thing watched).
++ * Fork: the KhanFliX Home rows, as on iPhone and Apple TV — "New Episodes" (shows from your
++ * calendar with an episode out in the last week, newest first), "Top 10 Movies Today", "Top 10
++ * Shows Today" (TMDB trending, day), "Coming Soon" (films and shows starting in the next 60 days)
++ * and "Because you watched <title>" (TMDB recommendations for the last thing watched).
 + *
 + * The rows are put at the top of Home by `HomeViewModelCatalogPipeline` ([prepend]). Items use
 + * IMDb ids, so tapping one opens the normal details page and add-on streams. Without a TMDB key
-+ * (the `TMDB_API_KEY` build secret) there are no rows and Home is as upstream has it.
++ * (the `TMDB_API_KEY` build secret) only New Episodes is shown.
 + */
 +object KhanFliXHomeRows {
 +    private const val TAG = "KhanFliXHomeRows"
@@ -46,6 +49,8 @@ index 000000000..b04a0dff6
 +    const val TOP_SHOWS = "khanflix_top10_shows"
 +    const val COMING_SOON = "khanflix_coming_soon"
 +    const val BECAUSE = "khanflix_because"
++    const val NEW_EPISODES = "khanflix_new_episodes"
++    private const val NEW_EPISODE_DAYS = 7L
 +    private const val IMAGE = "https://image.tmdb.org/t/p/w500"
 +    private const val BACKDROP = "https://image.tmdb.org/t/p/w1280"
 +    private const val REFRESH_MS = 6 * 60 * 60 * 1000L
@@ -57,12 +62,76 @@ index 000000000..b04a0dff6
 +    private val idLookups = Semaphore(6)
 +
 +    private val rowsState = MutableStateFlow<List<CatalogRow>>(emptyList())
++    @Volatile private var tmdbRows: List<CatalogRow> = emptyList()
++    @Volatile private var newEpisodesRow: CatalogRow? = null
 +    /** The KhanFliX rows, in Home order; empty until loaded (or with KhanFliX rows off). */
 +    val rows: StateFlow<List<CatalogRow>> = rowsState.asStateFlow()
 +
 +    /** Ranks for the TOP 10 tags and numbers: item id -> 1..10. */
 +    @Volatile var topRanks: Map<String, Int> = emptyMap()
 +        private set
++    @Volatile private var movieRanks: Map<String, Int> = emptyMap()
++    @Volatile private var showRanks: Map<String, Int> = emptyMap()
++
++    /** Shows on the New Episodes row, for their NEW EPISODE tag. */
++    @Volatile var newEpisodeIds: Set<String> = emptySet()
++        private set
++
++    /** The rank to draw beside a card, when the card ([itemKey]) is on a Top 10 row. */
++    fun rankFor(itemKey: String, itemId: String?): Int? = when {
++        itemId == null -> null
++        TOP_MOVIES in itemKey -> movieRanks[itemId]
++        TOP_SHOWS in itemKey -> showRanks[itemId]
++        else -> null
++    }
++
++    /** Is this card ([itemKey]) on a Top 10 row? Its number replaces the TOP 10 tag there. */
++    fun isOnTopRow(itemKey: String?): Boolean =
++        itemKey != null && (TOP_MOVIES in itemKey || TOP_SHOWS in itemKey)
++
++    /**
++     * Builds the New Episodes row from the calendar ([series]: your Library and what you're
++     * watching): each show's newest episode that came out in the last week, newest first.
++     */
++    fun setNewEpisodes(series: List<CalendarSeries>, nowMs: Long = System.currentTimeMillis()) {
++        val since = nowMs - NEW_EPISODE_DAYS * 24 * 60 * 60 * 1000L
++        val latest = series.mapNotNull { show ->
++            val released = show.episodes.mapNotNull { episode ->
++                parseEpisodeReleaseInstant(episode.released)?.toEpochMilli()
++                    ?.takeIf { it in since..nowMs }
++            }.maxOrNull() ?: return@mapNotNull null
++            show to released
++        }.sortedByDescending { it.second }
++            .distinctBy { it.first.contentId }
++            .map { (show, _) ->
++                MetaPreview(
++                    id = show.contentId,
++                    type = ContentType.SERIES,
++                    name = show.name,
++                    poster = show.poster,
++                    posterShape = PosterShape.POSTER,
++                    background = show.background,
++                    logo = show.logo,
++                    description = null,
++                    releaseInfo = null,
++                    imdbRating = null,
++                    genres = emptyList(),
++                    imdbId = show.contentId.takeIf { it.startsWith("tt") },
++                    landscapePoster = show.background,
++                )
++            }
++            .filter { !it.poster.isNullOrBlank() && it.name.isNotBlank() }
++        newEpisodeIds = latest.map { it.id }.toSet()
++        val row = latest.takeIf { it.isNotEmpty() }
++            ?.let { row(NEW_EPISODES, "New Episodes", ContentType.SERIES, it) }
++        if (row == newEpisodesRow) return
++        newEpisodesRow = row
++        publish()
++    }
++
++    private fun publish() {
++        rowsState.value = listOfNotNull(newEpisodesRow) + tmdbRows
++    }
 +
 +    @Volatile private var loadedAt = 0L
 +    @Volatile private var loadedSeed: String? = null
@@ -131,14 +200,14 @@ index 000000000..b04a0dff6
 +                    if (shows.isNotEmpty()) add(row(TOP_SHOWS, "Top 10 Shows Today", ContentType.SERIES, shows))
 +                    if (coming.isNotEmpty()) add(row(COMING_SOON, "Coming Soon", ContentType.MOVIE, coming))
 +                }
-+                topRanks = buildMap {
-+                    movies.forEachIndexed { i, item -> put(item.id, i + 1) }
-+                    shows.forEachIndexed { i, item -> putIfAbsent(item.id, i + 1) }
-+                }
++                movieRanks = movies.withIndex().associate { (i, item) -> item.id to i + 1 }
++                showRanks = shows.withIndex().associate { (i, item) -> item.id to i + 1 }
++                topRanks = showRanks + movieRanks
 +                comingSoonIds = coming.map { it.id }.toSet()
 +                loadedAt = System.currentTimeMillis()
 +                loadedSeed = seed
-+                rowsState.value = built
++                tmdbRows = built
++                publish()
 +            } catch (error: Exception) {
 +                Log.w(TAG, "KhanFliX rows failed: ${error.message}")
 +            } finally {
@@ -248,7 +317,7 @@ index 000000000..b04a0dff6
 +    }
 +}
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModel.kt b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModel.kt
-index e943739ff..b8f36b894 100644
+index e943739ff..93dbf25a8 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModel.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModel.kt
 @@ -453,6 +453,8 @@ class HomeViewModel @Inject constructor(
@@ -260,7 +329,7 @@ index e943739ff..b8f36b894 100644
              observeContinueWatchingSortMode()
              observeRewatchRuns()
              loadHomeCatalogOrderPreference()
-@@ -1332,6 +1334,25 @@ class HomeViewModel @Inject constructor(
+@@ -1332,6 +1334,38 @@ class HomeViewModel @Inject constructor(
  
      private suspend fun updateCatalogRows() = updateCatalogRowsPipeline()
  
@@ -280,6 +349,19 @@ index e943739ff..b8f36b894 100644
 +                }
 +                .distinctUntilChanged()
 +                .collect { last -> com.nuvio.tv.fork.KhanFliXHomeRows.refresh(viewModelScope, tmdbService, last) }
++        }
++        // Fork: the New Episodes row, from the calendar; re-checked hourly so it follows the clock.
++        viewModelScope.launch {
++            calendarRepository.series.collectLatest { series ->
++                while (true) {
++                    com.nuvio.tv.fork.KhanFliXHomeRows.setNewEpisodes(series)
++                    kotlinx.coroutines.delay(60 * 60 * 1000L)
++                }
++            }
++        }
++        viewModelScope.launch {
++            kotlinx.coroutines.delay(10_000L)
++            calendarRepository.refresh()
 +        }
 +    }
 +
