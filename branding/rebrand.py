@@ -9,6 +9,10 @@ What it changes:
   * the launcher name ("Nuvio" -> "KhanFliX") in every values*/strings.xml that sets app_name
   * the launcher icon (mipmap-*/ic_launcher.png) and the TV banner (mipmap-xhdpi/banner.png,
     plus a sharper mipmap-xxxhdpi copy)
+  * the start-up screen: KhanFliX symbol on navy instead of Nuvio's logo and its Lottie animation
+  * the Nuvio wordmark (sidebar, profile screen, updates) -> the KhanFliX wordmark
+  * "Nuvio" -> "KhanFliX" in on-screen text about the app itself; text about the Nuvio account,
+    Nuvio Sync, supporting the Nuvio project and the licences keeps the Nuvio name
   * BuildConfig GITHUB_OWNER / GITHUB_REPO, so Settings > Updates finds KhanFliX releases
   * versionName / versionCode, so every build installs over the last one
 
@@ -64,6 +68,69 @@ def install_artwork(res: Path) -> None:
     banner.resize((320, 180), Image.LANCZOS).save(target)
     (res / "mipmap-xxxhdpi").mkdir(exist_ok=True)
     banner.save(res / "mipmap-xxxhdpi" / "banner.png")
+
+
+SPLASH_BACKGROUND = "#0B0B1B"  # KhanFliX navy, as on iPhone
+# Strings that keep "Nuvio": the account and its sync service, supporting the Nuvio project,
+# credits and licences, and the name of a Nuvio feature.
+KEEP_NUVIO_KEYS = re.compile(
+    r"sync|support|sponsor|patreon|membership|contributor|donate|licen|attribution|auth|account"
+    r"|login|sign_?in|sign_?out|logged|nuvio_focus|source_nuvio|qr|about_nuvio|credits",
+    re.I,
+)
+KEEP_NUVIO_TEXT = re.compile(r"Nuvio (Sync|account|TV|Media|Supporter|servers?|web panel)|nuvio\.tv|Support Nuvio")
+
+
+def rename_ui_strings(res: Path) -> int:
+    pattern = re.compile(r'(<string name="([^"]+)"[^>]*>)([^<]*)(</string>)')
+    changed = 0
+
+    def repl(m: re.Match) -> str:
+        nonlocal changed
+        key, body = m.group(2), m.group(3)
+        if key == "app_name" or KEEP_NUVIO_KEYS.search(key) or KEEP_NUVIO_TEXT.search(body):
+            return m.group(0)
+        new = re.sub(r"\bNuvio\b", APP_NAME, body)
+        if new != body:
+            changed += 1
+        return m.group(1) + new + m.group(4)
+
+    for strings in sorted(res.glob("values*/strings.xml")):
+        text = strings.read_text(encoding="utf-8")
+        new = pattern.sub(repl, text)
+        if new != text:
+            strings.write_text(new, encoding="utf-8")
+    return changed
+
+
+def install_startup_branding(res: Path) -> None:
+    drawables = res / "drawable-nodpi"
+    wordmarks = sorted(drawables.glob("app_logo_wordmark*.png"))
+    if not wordmarks:
+        raise RebrandError("no drawable-nodpi/app_logo_wordmark*.png; upstream moved its logo")
+    wordmark = Image.open(ASSETS / "wordmark-1085x344.png").convert("RGBA")
+    for target in wordmarks:
+        size = Image.open(target).size
+        wordmark.resize(size, Image.LANCZOS).save(target)
+    splashes = sorted(drawables.glob("ic_splash_logo*.webp"))
+    if not splashes:
+        raise RebrandError("no drawable-nodpi/ic_splash_logo*.webp; upstream moved its splash logo")
+    symbol = Image.open(ASSETS / "splash-symbol-770.png").convert("RGBA")
+    for target in splashes:
+        size = Image.open(target).size
+        symbol.resize(size, Image.LANCZOS).save(target, "WEBP", lossless=True)
+    # No Nuvio Lottie animation: the system splash with the KhanFliX symbol shows instead.
+    themes = res / "values" / "themes.xml"
+    text = themes.read_text(encoding="utf-8")
+    new = re.sub(r'\s*<item name="launchAnimation">@raw/[^<]*</item>', "", text)
+    themes.write_text(new, encoding="utf-8")
+    colors = res / "values" / "colors.xml"
+    text = colors.read_text(encoding="utf-8")
+    new, count = re.subn(r'(<color name="splash_background">)[^<]*(</color>)',
+                         rf"\g<1>{SPLASH_BACKGROUND}\2", text)
+    if count != 1:
+        raise RebrandError("splash_background colour not found")
+    colors.write_text(new, encoding="utf-8")
 
 
 def set_build_fields(gradle: Path, version_name: str | None, version_code: int | None) -> None:
@@ -122,6 +189,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         renamed = rename_app(res)
         install_artwork(res)
+        install_startup_branding(res)
+        ui_strings = rename_ui_strings(res)
         name = code = None
         if args.build:
             name, code = fork_version(*upstream_version(gradle), args.build)
@@ -129,7 +198,8 @@ def main(argv: list[str] | None = None) -> int:
     except RebrandError as error:
         print(f"rebrand: {error}", file=sys.stderr)
         return 1
-    print(f"rebrand: app name set in {renamed} file(s); artwork installed; updater -> {GITHUB_OWNER}/{GITHUB_REPO}")
+    print(f"rebrand: app name set in {renamed} file(s); {ui_strings} on-screen strings renamed; "
+          f"artwork, wordmark and start-up screen installed; updater -> {GITHUB_OWNER}/{GITHUB_REPO}")
     if name:
         print(f"rebrand: version {name} ({code})")
         print(f"version_name={name}")
