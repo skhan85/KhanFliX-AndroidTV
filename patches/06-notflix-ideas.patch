@@ -146,10 +146,10 @@ index 000000000..fe3dd4d2e
 +}
 diff --git a/app/src/main/java/com/nuvio/tv/fork/KhanFliXPicker.kt b/app/src/main/java/com/nuvio/tv/fork/KhanFliXPicker.kt
 new file mode 100644
-index 000000000..96fe5585f
+index 000000000..591c7a74f
 --- /dev/null
 +++ b/app/src/main/java/com/nuvio/tv/fork/KhanFliXPicker.kt
-@@ -0,0 +1,107 @@
+@@ -0,0 +1,110 @@
 +package com.nuvio.tv.fork
 +
 +import com.nuvio.tv.domain.model.CatalogRow
@@ -224,11 +224,14 @@ index 000000000..96fe5585f
 +    /** Picks a title for the choice [choiceId] from [rows]: (title, add-on base URL), or null. */
 +    fun pick(choiceId: String, rows: List<CatalogRow>): Pair<MetaPreview, String>? {
 +        val mode = modes.firstOrNull { PREFIX + it.key == choiceId } ?: return null
-+        val candidates = rows
-+            .filter { it.catalogId != ROW_ID }
-+            .flatMap { row -> row.items.map { it to row.addonBaseUrl } }
-+            .filter { (item, _) -> !isChoice(item.id) && item.name.isNotBlank() && mode.fits(item) }
++        val everything = (
++            rows.filter { it.catalogId != ROW_ID }.flatMap { row -> row.items.map { it to row.addonBaseUrl } } +
++                KhanFliXHomeRows.pickerPool.map { it to "" }
++            )
++            .filter { (item, _) -> !isChoice(item.id) && item.name.isNotBlank() && item.id.isNotBlank() }
 +            .distinctBy { it.first.id }
++        // Nothing fits the choice (say, no runtimes known): pick from everything instead.
++        val candidates = everything.filter { mode.fits(it.first) }.ifEmpty { everything }
 +        if (candidates.isEmpty()) return null
 +        val fresh = candidates.filter { it.first.id !in picked }
 +        val pool = fresh.ifEmpty {
