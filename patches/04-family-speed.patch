@@ -1,8 +1,8 @@
 diff --git a/app/src/main/java/com/nuvio/tv/MainActivity.kt b/app/src/main/java/com/nuvio/tv/MainActivity.kt
-index 633554d96..7886e364f 100644
+index 8a4503d86..8511d0338 100644
 --- a/app/src/main/java/com/nuvio/tv/MainActivity.kt
 +++ b/app/src/main/java/com/nuvio/tv/MainActivity.kt
-@@ -528,9 +528,50 @@ open class MainActivity : ComponentActivity() {
+@@ -530,9 +530,50 @@ open class MainActivity : ComponentActivity() {
              }
  
              var profileSwitchedManually by remember { mutableStateOf(false) }
@@ -54,7 +54,7 @@ index 633554d96..7886e364f 100644
              if (shouldAutoSelectProfile && !splashTriggered) {
                  splashTriggered = true
                  hasSelectedProfileThisSession = true
-@@ -878,7 +919,10 @@ open class MainActivity : ComponentActivity() {
+@@ -875,7 +916,10 @@ open class MainActivity : ComponentActivity() {
                      val shouldShowProfileSelection =
                          !hasSelectedProfileThisSession && (profiles.size > 1 || activeProfileHasPin)
  
@@ -724,7 +724,7 @@ index 000000000..8c604ac40
 +    }
 +}
 diff --git a/app/src/main/java/com/nuvio/tv/ui/navigation/NuvioNavHost.kt b/app/src/main/java/com/nuvio/tv/ui/navigation/NuvioNavHost.kt
-index fcaf27d24..0b9b3a985 100644
+index cff46f90b..242266d99 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/navigation/NuvioNavHost.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/navigation/NuvioNavHost.kt
 @@ -1,6 +1,7 @@
@@ -735,7 +735,7 @@ index fcaf27d24..0b9b3a985 100644
  import com.nuvio.tv.ui.components.PlaybackAvailabilityProvider
  import com.nuvio.tv.ui.components.LocalPlaybackAvailability
  import com.nuvio.tv.ui.components.canStream
-@@ -84,16 +85,18 @@ fun NuvioNavHost(
+@@ -86,16 +87,18 @@ fun NuvioNavHost(
      discoverIsRoot: Boolean = false
  ) {
      PlaybackAvailabilityProvider {
@@ -763,7 +763,7 @@ index fcaf27d24..0b9b3a985 100644
              }
          }
      }
-@@ -140,10 +143,20 @@ private fun PlaybackNavHost(
+@@ -142,10 +145,20 @@ private fun PlaybackNavHost(
          return from.startsWith("stream/") && to.startsWith("player/")
      }
  
@@ -784,7 +784,7 @@ index fcaf27d24..0b9b3a985 100644
      fun openPartyMedia(media: PartyMedia) {
          if (navController.currentDestination?.route?.startsWith("player/") == true) navController.popBackStack()
          navController.navigate(
-@@ -173,7 +186,7 @@ private fun PlaybackNavHost(
+@@ -175,7 +188,7 @@ private fun PlaybackNavHost(
              val isAutoPlayNav = targetState.arguments
                  ?.getString("autoPlayNav")
                  ?.toBooleanStrictOrNull() == true
@@ -793,7 +793,7 @@ index fcaf27d24..0b9b3a985 100644
                  EnterTransition.None
              } else {
                  fadeIn(animationSpec = tween(NuvioMotion.tokens.durations.medium))
-@@ -185,7 +198,7 @@ private fun PlaybackNavHost(
+@@ -187,7 +200,7 @@ private fun PlaybackNavHost(
              val isAutoPlayNav = targetState.arguments
                  ?.getString("autoPlayNav")
                  ?.toBooleanStrictOrNull() == true
@@ -802,7 +802,7 @@ index fcaf27d24..0b9b3a985 100644
                  ExitTransition.None
              } else if (isLeavingFramedHeroTrailer() || coversPreviousScreen(to)) {
                  fadeOut(animationSpec = tween(NuvioMotion.tokens.durations.medium), targetAlpha = 1f)
-@@ -325,6 +338,7 @@ private fun PlaybackNavHost(
+@@ -327,6 +340,7 @@ private fun PlaybackNavHost(
                          Toast.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
                          return@onContinueWatchingClick
                      }
@@ -811,10 +811,10 @@ index fcaf27d24..0b9b3a985 100644
                  },
                  onContinueWatchingStartFromBeginning = onContinueWatchingStartFromBeginning@{ item ->
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/detail/HeroSection.kt b/app/src/main/java/com/nuvio/tv/ui/screens/detail/HeroSection.kt
-index 8dba1fd65..8591228c7 100644
+index 6fd9f1233..e8676337b 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/HeroSection.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/HeroSection.kt
-@@ -142,9 +142,15 @@ fun HeroContentSection(
+@@ -144,9 +144,15 @@ fun HeroContentSection(
      onHeroActionFocused: () -> Unit = {},
      onPlayFocusRestored: () -> Unit = {},
      onShowFullDescription: () -> Unit = {},
@@ -831,7 +831,7 @@ index 8dba1fd65..8591228c7 100644
      val isSeriesApi = remember(meta.apiType) {
          meta.apiType.equals("series", ignoreCase = true) || meta.apiType.equals("tv", ignoreCase = true)
      }
-@@ -301,6 +307,7 @@ fun HeroContentSection(
+@@ -303,6 +309,7 @@ fun HeroContentSection(
                              text = if (isPlayEnabled) nextToWatch?.displayText else stringResource(R.string.playback_unavailable),
                              enabled = isPlayEnabled,
                              onClick = onPlayClick,
@@ -840,10 +840,10 @@ index 8dba1fd65..8591228c7 100644
                              focusRequester = playButtonFocusRequester,
                              restoreFocusToken = restorePlayFocusToken,
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
-index b1c46d706..03ba75790 100644
+index d5b3c6871..6d8344114 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/detail/MetaDetailsScreen.kt
-@@ -1512,6 +1512,19 @@ private fun MetaDetailsContent(
+@@ -1513,6 +1513,19 @@ private fun MetaDetailsContent(
          )
      }
      val isPlayEnabled = playbackAvailability.canStream(meta.apiType, heroVideo?.id ?: meta.id, meta.id, heroVideo)
@@ -863,7 +863,7 @@ index b1c46d706..03ba75790 100644
      val canPlayEpisode = remember(playbackAvailability, meta.apiType, meta.id) {
          { video: Video -> playbackAvailability.canStream(meta.apiType, video.id, meta.id, video) }
      }
-@@ -2804,6 +2817,7 @@ private fun MetaDetailsContent(
+@@ -2806,6 +2819,7 @@ private fun MetaDetailsContent(
              item(key = "hero", contentType = "hero") {
                  Box(modifier = Modifier.bringIntoViewResponder(heroNoScrollResponder)) {
                      HeroContentSection(
@@ -1065,7 +1065,7 @@ index e1221aaa4..ea3768036 100644
      }
  
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerMediaSourceFactory.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerMediaSourceFactory.kt
-index 1ecc476be..dde1f0bf0 100644
+index e5649d858..263309e17 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerMediaSourceFactory.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerMediaSourceFactory.kt
 @@ -308,7 +308,13 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
@@ -1632,7 +1632,7 @@ index 447f8788e..a7c5df08c 100644
      tunneledFirstFrameAssumed = false
      endDetectionArmed = false
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerLifecycle.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerLifecycle.kt
-index f9bcd7554..bf4d731f8 100644
+index 0b884c476..6c90a6d2b 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerLifecycle.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerLifecycle.kt
 @@ -15,6 +15,10 @@ internal fun PlayerRuntimeController.releasePlayer(
@@ -2021,7 +2021,7 @@ index c9a65e584..ce4cd0482 100644
      }
  }
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
-index 651696820..055c08d9e 100644
+index 756b1da26..4ef8e35ba 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
 @@ -94,6 +94,7 @@ import androidx.compose.ui.AbsoluteAlignment
@@ -2032,7 +2032,7 @@ index 651696820..055c08d9e 100644
  import androidx.compose.ui.focus.FocusRequester
  import androidx.compose.ui.focus.focusRequester
  import androidx.compose.ui.focus.focusProperties
-@@ -360,8 +361,24 @@ fun PlayerScreen(
+@@ -379,8 +380,24 @@ fun PlayerScreen(
          }
      }
  
@@ -2057,7 +2057,7 @@ index 651696820..055c08d9e 100644
          if (postPlayRecommendationState.canReturnToPlayer && !uiState.playbackEnded) {
              returnToPlayerFromPostPlay()
              viewModel.hideControls()
-@@ -877,10 +894,18 @@ fun PlayerScreen(
+@@ -896,10 +913,18 @@ fun PlayerScreen(
  
                  if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_UP) {
                      when (keyEvent.nativeKeyEvent.keyCode) {
@@ -2077,7 +2077,7 @@ index 651696820..055c08d9e 100644
                                  return@onKeyEvent true
                              }
                          }
-@@ -911,7 +936,20 @@ fun PlayerScreen(
+@@ -930,7 +955,20 @@ fun PlayerScreen(
                      when (keyEvent.nativeKeyEvent.keyCode) {
                          KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                              if (!uiState.showControls) {
@@ -2099,7 +2099,7 @@ index 651696820..055c08d9e 100644
                                  true
                              } else {
                                  // Let the focused button handle it
-@@ -929,7 +967,12 @@ fun PlayerScreen(
+@@ -948,7 +986,12 @@ fun PlayerScreen(
                                      repeatCount = keyEvent.nativeKeyEvent.repeatCount,
                                      forward = !isLeft
                                  )
@@ -2113,7 +2113,7 @@ index 651696820..055c08d9e 100644
                                  true
                              } else {
                                  // Let focus system handle navigation when controls are visible
-@@ -1331,6 +1374,19 @@ fun PlayerScreen(
+@@ -1350,6 +1393,19 @@ fun PlayerScreen(
              )
          }
  
@@ -2133,7 +2133,7 @@ index 651696820..055c08d9e 100644
          PauseOverlay(
              visible = uiState.showPauseOverlay && uiState.error == null &&
                  !uiState.showLoadingOverlay && !postPlayRecommendationState.isVisible,
-@@ -1789,7 +1845,8 @@ fun PlayerScreen(
+@@ -1808,7 +1864,8 @@ fun PlayerScreen(
              SeekOverlayHost(
                  viewModel = viewModel,
                  chapters = uiState.chapters,
@@ -2143,7 +2143,7 @@ index 651696820..055c08d9e 100644
              )
          }
  
-@@ -3018,73 +3075,100 @@ private fun PlayerControlsOverlay(
+@@ -3039,73 +3096,100 @@ private fun PlayerControlsOverlay(
                  .padding(horizontal = NuvioTheme.spacing.xxl, vertical = NuvioTheme.spacing.xl)
          ) {
              val skipIntroVisible = uiState.activeSkipInterval != null
@@ -2300,7 +2300,7 @@ index 651696820..055c08d9e 100644
              }
  
              Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
-@@ -3110,7 +3194,7 @@ private fun PlayerControlsOverlay(
+@@ -3131,7 +3215,7 @@ private fun PlayerControlsOverlay(
                          PlayerControlsProgressBarHost(
                              viewModel = viewModel,
                              chapters = uiState.chapters,
@@ -2309,7 +2309,7 @@ index 651696820..055c08d9e 100644
                              focusRequester = progressBarFocusRequester,
                              upFocusRequester = progressBarUpFocusRequester,
                              downFocusRequester = playPauseFocusRequester,
-@@ -3371,6 +3455,8 @@ private fun PlayerControlsOverlay(
+@@ -3392,6 +3476,8 @@ private fun PlayerControlsOverlay(
      }
  }
  
@@ -2318,7 +2318,7 @@ index 651696820..055c08d9e 100644
  @Composable
  private fun PlayerControlsProgressBarHost(
      viewModel: PlayerViewModel,
-@@ -3392,18 +3478,27 @@ private fun PlayerControlsProgressBarHost(
+@@ -3413,18 +3499,27 @@ private fun PlayerControlsProgressBarHost(
          chapters = chapters,
          currentPosition = playbackTimeline.currentPosition,
          duration = playbackTimeline.duration,
@@ -2350,7 +2350,7 @@ index 651696820..055c08d9e 100644
          bufferedPosition = playbackTimeline.bufferedPosition
      )
  }
-@@ -3548,7 +3643,7 @@ private fun ControlButton(
+@@ -3569,7 +3664,7 @@ private fun ControlButton(
  private fun ProgressBar(
      currentPosition: Long,
      duration: Long,
@@ -2359,7 +2359,7 @@ index 651696820..055c08d9e 100644
      onSeekCommit: () -> Unit,
      focusRequester: FocusRequester? = null,
      upFocusRequester: FocusRequester? = null,
-@@ -3671,7 +3766,8 @@ private fun ProgressBar(
+@@ -3692,7 +3787,8 @@ private fun ProgressBar(
                                  PlayerScrubRates.deltaMsForKeyRepeat(
                                      repeatCount = keyEvent.nativeKeyEvent.repeatCount,
                                      forward = false
@@ -2369,7 +2369,7 @@ index 651696820..055c08d9e 100644
                              )
                              true
                          }
-@@ -3680,7 +3776,8 @@ private fun ProgressBar(
+@@ -3701,7 +3797,8 @@ private fun ProgressBar(
                                  PlayerScrubRates.deltaMsForKeyRepeat(
                                      repeatCount = keyEvent.nativeKeyEvent.repeatCount,
                                      forward = true
@@ -2379,7 +2379,7 @@ index 651696820..055c08d9e 100644
                              )
                              true
                          }
-@@ -3747,21 +3844,34 @@ private fun SeekOverlay(
+@@ -3768,21 +3865,34 @@ private fun SeekOverlay(
      duration: Long,
      bufferedPosition: Long = 0L,
      chapters: List<PlayerChapter> = emptyList(),
@@ -2417,7 +2417,7 @@ index 651696820..055c08d9e 100644
                  onSeekCommit = {},
                  bufferedPosition = bufferedPosition,
                  chapters = chapters
-@@ -3788,16 +3898,20 @@ private fun SeekOverlay(
+@@ -3809,16 +3919,20 @@ private fun SeekOverlay(
  private fun SeekOverlayHost(
      viewModel: PlayerViewModel,
      chapters: List<PlayerChapter>,
@@ -4678,10 +4678,10 @@ index 000000000..4d622760e
 +    }
 +}
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/search/SearchScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/search/SearchScreen.kt
-index a573fc898..90d8d267a 100644
+index 964daf1dc..df317269e 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/search/SearchScreen.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/search/SearchScreen.kt
-@@ -171,7 +171,7 @@ fun SearchScreen(
+@@ -172,7 +172,7 @@ fun SearchScreen(
      var pendingFocusMoveToResultsQuery by remember { mutableStateOf<String?>(null) }
      var pendingFocusMoveSawSearching by remember { mutableStateOf(false) }
      var pendingFocusMoveHadExistingSearchRows by remember { mutableStateOf(false) }
@@ -4690,7 +4690,7 @@ index a573fc898..90d8d267a 100644
      var voiceRmsLevel by remember { mutableStateOf(0f) }
      var discoverFocusedItemIndex by rememberSaveable { mutableStateOf(0) }
      var restoreDiscoverFocus by rememberSaveable { mutableStateOf(false) }
-@@ -207,117 +207,73 @@ fun SearchScreen(
+@@ -208,117 +208,73 @@ fun SearchScreen(
      var lastInputWasVoice by remember { mutableStateOf(isVoiceSearchAvailable) }
      val lastInputFocusRequester =
          if (isVoiceSearchAvailable && lastInputWasVoice) voiceFocusRequester else searchFocusRequester
@@ -4860,7 +4860,7 @@ index a573fc898..90d8d267a 100644
              }
          }
      }
-@@ -543,7 +499,7 @@ fun SearchScreen(
+@@ -544,7 +500,7 @@ fun SearchScreen(
      val latestPendingDiscoverRestore by rememberUpdatedState(pendingDiscoverRestoreOnResume)
      val latestInitialFocusRequester by rememberUpdatedState(initialFocusRequester)
      val latestShouldKeepSearchFocus by rememberUpdatedState(
@@ -4869,7 +4869,7 @@ index a573fc898..90d8d267a 100644
      )
      DisposableEffect(lifecycleOwner) {
          val observer = LifecycleEventObserver { _, event ->
-@@ -616,9 +572,9 @@ fun SearchScreen(
+@@ -617,9 +573,9 @@ fun SearchScreen(
                  backToFieldLatched = true
                  coroutineScope.launch {
                      listState.scrollToItem(0)
@@ -4881,7 +4881,7 @@ index a573fc898..90d8d267a 100644
                  }
              }
          }
-@@ -638,6 +594,7 @@ fun SearchScreen(
+@@ -639,6 +595,7 @@ fun SearchScreen(
              searchRowStates.values.toList().forEach { it.scrollToItem(0) }
          }
  
@@ -4889,7 +4889,7 @@ index a573fc898..90d8d267a 100644
          LazyColumn(
              modifier = Modifier
                  .fillMaxSize()
-@@ -662,14 +619,14 @@ fun SearchScreen(
+@@ -663,14 +620,14 @@ fun SearchScreen(
                          imeTeardownKeyBypass.onTextFieldFocusChanged(focused)
                          if (focused) lastInputWasVoice = false
                      },
@@ -4906,7 +4906,7 @@ index a573fc898..90d8d267a 100644
                      voiceRmsLevel = voiceRmsLevel,
                      onVoiceSearch = launchVoiceSearch,
                      onMoveToResults = {
-@@ -1204,7 +1161,7 @@ private fun SearchInputField(
+@@ -1205,7 +1162,7 @@ internal fun SearchInputField(
      onQueryCleared: () -> Unit,
      onSubmit: () -> Unit,
      showVoiceSearch: Boolean,
@@ -4915,7 +4915,7 @@ index a573fc898..90d8d267a 100644
      voiceRmsLevel: Float,
      onVoiceSearch: () -> Unit,
      onMoveToResults: () -> Unit,
-@@ -1216,6 +1173,7 @@ private fun SearchInputField(
+@@ -1217,6 +1174,7 @@ internal fun SearchInputField(
      isScreenActive: Boolean = true
  ) {
      var isDiscoverButtonFocused by remember { mutableStateOf(false) }
@@ -4923,7 +4923,7 @@ index a573fc898..90d8d267a 100644
      var isVoiceButtonFocused by remember { mutableStateOf(false) }
      val isRtl = isRtlLayout()
      Row(
-@@ -1367,6 +1325,22 @@ private fun SearchInputField(
+@@ -1372,6 +1330,22 @@ internal fun SearchInputField(
              fieldValue = TextFieldValue(text = query, selection = TextRange(query.length))
          }
  
@@ -4946,7 +4946,7 @@ index a573fc898..90d8d267a 100644
          OutlinedTextField(
              value = fieldValue,
              onValueChange = { newValue ->
-@@ -1377,6 +1351,7 @@ private fun SearchInputField(
+@@ -1382,6 +1356,7 @@ internal fun SearchInputField(
                      if (newValue.text != query) onQueryChanged(newValue.text)
                  }
              },
@@ -4954,7 +4954,7 @@ index a573fc898..90d8d267a 100644
              modifier = Modifier
                  .weight(1f)
                  .focusRequester(searchFocusRequester)
-@@ -1386,6 +1361,9 @@ private fun SearchInputField(
+@@ -1396,6 +1371,9 @@ internal fun SearchInputField(
                  .onFocusChanged { focusState ->
                      if (focusState.isFocused) focusGainedAtMs = SystemClock.uptimeMillis()
                      onSearchFieldFocusChanged(focusState.isFocused)
@@ -4964,7 +4964,7 @@ index a573fc898..90d8d267a 100644
                  }
                  .onPreviewKeyEvent { keyEvent ->
                      if (keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_CENTER &&
-@@ -1413,6 +1391,19 @@ private fun SearchInputField(
+@@ -1423,6 +1401,19 @@ internal fun SearchInputField(
                              }
                          }
  
@@ -4984,7 +4984,7 @@ index a573fc898..90d8d267a 100644
                          else -> {
                              val clearHistoryKey = RtlKeyUtils.getClearHistoryDpadKey(isRtl)
                              if (keyEvent.nativeKeyEvent.keyCode == clearHistoryKey) {
-@@ -1440,9 +1431,24 @@ private fun SearchInputField(
+@@ -1450,9 +1441,24 @@ internal fun SearchInputField(
              ),
              singleLine = true,
              shape = RoundedCornerShape(NuvioTheme.radii.md),
@@ -5010,7 +5010,7 @@ index a573fc898..90d8d267a 100644
                      color = NuvioTheme.colors.TextTertiary
                  )
              },
-@@ -1493,3 +1499,39 @@ private fun SearchInputField(
+@@ -1503,3 +1509,39 @@ internal fun SearchInputField(
          }
      }
  }
@@ -5250,7 +5250,7 @@ index 1098259a1..d0d62a5cf 100644
          playerSettingsDataStore.setUseLibass(enabled)
      }
 diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
-index d956f42be..c5f3a73e3 100644
+index dc722112e..7af58c098 100644
 --- a/app/src/main/res/values/strings.xml
 +++ b/app/src/main/res/values/strings.xml
 @@ -830,6 +830,8 @@
@@ -5271,7 +5271,7 @@ index d956f42be..c5f3a73e3 100644
      <string name="audio_trailer_section">Trailer</string>
      <string name="audio_autoplay_trailers">Auto-play Trailers</string>
      <string name="audio_autoplay_trailers_sub">Automatically play trailers on detail and post-play screens</string>
-@@ -2207,6 +2211,11 @@
+@@ -2220,6 +2224,11 @@
      <string name="search_recent_title">Recent searches</string>
      <string name="search_recent_clear">Clear history</string>
      <string name="cd_remove_recent_search">Remove %1$s from recent searches</string>

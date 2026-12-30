@@ -473,7 +473,7 @@ index 000000000..86e0a4330
 +    }
 +}
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModel.kt b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModel.kt
-index e943739ff..dd274a402 100644
+index 54065bb10..c27735fbe 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModel.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModel.kt
 @@ -453,6 +453,8 @@ class HomeViewModel @Inject constructor(
@@ -485,7 +485,7 @@ index e943739ff..dd274a402 100644
              observeContinueWatchingSortMode()
              observeRewatchRuns()
              loadHomeCatalogOrderPreference()
-@@ -1332,6 +1334,52 @@ class HomeViewModel @Inject constructor(
+@@ -1333,6 +1335,52 @@ class HomeViewModel @Inject constructor(
  
      private suspend fun updateCatalogRows() = updateCatalogRowsPipeline()
  

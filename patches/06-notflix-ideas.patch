@@ -442,10 +442,10 @@ index 000000000..f41d046b7
 +
 +}
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeScreen.kt
-index a26fcb9a9..b0a73187a 100644
+index b32644231..89c3a321a 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeScreen.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeScreen.kt
-@@ -142,8 +142,18 @@ fun HomeScreen(
+@@ -149,8 +149,18 @@ fun HomeScreen(
  
      val onNavigateToDetailStable = remember(onNavigateToDetail, viewModel) {
          { itemId: String, itemType: String, addonBaseUrl: String ->
