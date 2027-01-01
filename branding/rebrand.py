@@ -86,7 +86,8 @@ SPLASH_BACKGROUND = "#0B0B1B"  # KhanFliX navy, as on iPhone
 # credits and licences, and the name of a Nuvio feature.
 KEEP_NUVIO_KEYS = re.compile(
     r"sync|support|sponsor|patreon|membership|contributor|donate|licen|attribution|auth|account"
-    r"|login|sign_?in|sign_?out|logged|nuvio_focus|source_nuvio|qr|about_nuvio|credits",
+    r"|login|sign_?in|sign_?out|logged|nuvio_focus|source_nuvio|qr|about_nuvio|credits"
+    r"|made_with_love",  # About's credit line keeps "Nuvio Arc by ysosrs123"
     re.I,
 )
 KEEP_NUVIO_TEXT = re.compile(r"Nuvio (Sync|account|TV|Media|Supporter|servers?|web panel)|nuvio\.tv|Support Nuvio")
