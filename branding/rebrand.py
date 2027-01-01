@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Rename NuvioTV (Android TV) to KhanFliX and point its in-app updater at this repo.
+"""Rename Nuvio Arc (Android TV) to KhanFliX and point its in-app updater at this repo.
 
-Run on a checked-out NuvioMedia/NuvioTV tree after the patches are applied:
+Run on a checked-out ysosrs123/NuvioTV-Fork (Nuvio Arc) tree after the patches are applied:
 
-    python3 branding/rebrand.py <source> --version-name 1.2.0-beta.10.7 --version-code 10890007
+    python3 branding/rebrand.py androidtv <source> --build 21 --upstream-tag 1.2.0-arc.10.2
+
+Also works on an official NuvioMedia/NuvioTV tree (the base until Jan 2027).
 
 What it changes:
   * the launcher name ("Nuvio" -> "KhanFliX") in every values*/strings.xml that sets app_name
@@ -15,8 +17,10 @@ What it changes:
     Nuvio Sync, supporting the Nuvio project and the licences keeps the Nuvio name
   * BuildConfig GITHUB_OWNER / GITHUB_REPO, so Settings > Updates finds KhanFliX releases
   * versionName / versionCode, so every build installs over the last one
+  * on Arc: the application id back to com.nuvio.tv (Arc uses com.nuvio.tv.test), so KhanFliX
+    keeps installing over the KhanFliX already on the box, signed with the same key
 
-The application id, storage keys and backend URLs stay as upstream has them.
+Storage keys and backend URLs stay as upstream has them.
 """
 from __future__ import annotations
 
@@ -61,13 +65,20 @@ def install_artwork(res: Path) -> None:
         if not target.exists():
             raise RebrandError(f"missing {target}")
         icon.resize((size, size), Image.LANCZOS).save(target)
+    # Arc draws its default launcher icon as an adaptive icon, which would win over the PNGs on
+    # Android 8+: drop those two files so the KhanFliX PNG shows. (Arc's other icon choices stay.)
+    for adaptive in ("mipmap-anydpi-v26", "mipmap-anydpi-v33"):
+        (res / adaptive / "ic_launcher.xml").unlink(missing_ok=True)
     banner = Image.open(ASSETS / "banner-640x360.png").convert("RGB")
-    target = res / "mipmap-xhdpi" / "banner.png"
-    if not target.exists():
-        raise RebrandError(f"missing {target}")
-    banner.resize((320, 180), Image.LANCZOS).save(target)
+    # Official ships banner.png, Arc banner.webp: keep whichever the tree has.
+    target = next((res / "mipmap-xhdpi" / f"banner.{ext}" for ext in ("png", "webp")
+                   if (res / "mipmap-xhdpi" / f"banner.{ext}").exists()), None)
+    if target is None:
+        raise RebrandError(f"missing {res / 'mipmap-xhdpi'}/banner.png or banner.webp")
+    fmt = "WEBP" if target.suffix == ".webp" else "PNG"
+    banner.resize((320, 180), Image.LANCZOS).save(target, fmt)
     (res / "mipmap-xxxhdpi").mkdir(exist_ok=True)
-    banner.save(res / "mipmap-xxxhdpi" / "banner.png")
+    banner.save(res / "mipmap-xxxhdpi" / target.name, fmt)
 
 
 SPLASH_BACKGROUND = "#0B0B1B"  # KhanFliX navy, as on iPhone
@@ -91,6 +102,7 @@ def rename_ui_strings(res: Path) -> int:
         if key == "app_name" or KEEP_NUVIO_KEYS.search(key) or KEEP_NUVIO_TEXT.search(body):
             return m.group(0)
         new = re.sub(r"\bNuvio\b", APP_NAME, body)
+        new = new.replace(f"{APP_NAME} Arc", APP_NAME)  # Arc: "Nuvio Arc" is the app itself
         if new != body:
             changed += 1
         return m.group(1) + new + m.group(4)
@@ -105,16 +117,16 @@ def rename_ui_strings(res: Path) -> int:
 
 def install_startup_branding(res: Path) -> None:
     drawables = res / "drawable-nodpi"
-    wordmarks = sorted(drawables.glob("app_logo_wordmark*.png"))
+    wordmarks = sorted(drawables.glob("app_logo_wordmark*.png")) + sorted(drawables.glob("app_logo_wordmark*.webp"))
     if not wordmarks:
-        raise RebrandError("no drawable-nodpi/app_logo_wordmark*.png; upstream moved its logo")
+        raise RebrandError("no drawable-nodpi/app_logo_wordmark*.png/.webp; upstream moved its logo")
     wordmark = Image.open(ASSETS / "wordmark-1085x344.png").convert("RGBA")
     for target in wordmarks:
         size = Image.open(target).size
-        wordmark.resize(size, Image.LANCZOS).save(target)
+        fmt = "WEBP" if target.suffix == ".webp" else "PNG"
+        wordmark.resize(size, Image.LANCZOS).save(target, fmt, **({"lossless": True} if fmt == "WEBP" else {}))
+    # Official has a splash logo; Arc draws its start-up in the window and has none.
     splashes = sorted(drawables.glob("ic_splash_logo*.webp"))
-    if not splashes:
-        raise RebrandError("no drawable-nodpi/ic_splash_logo*.webp; upstream moved its splash logo")
     symbol = Image.open(ASSETS / "splash-symbol-770.png").convert("RGBA")
     for target in splashes:
         size = Image.open(target).size
@@ -147,10 +159,16 @@ def set_build_fields(gradle: Path, version_name: str | None, version_code: int |
             f'buildConfigField("String", "GITHUB_OWNER", "\\\\"{GITHUB_OWNER}\\\\"")', "GITHUB_OWNER")
     replace(r'buildConfigField\("String", "GITHUB_REPO", "\\"[^"\\]*\\""\)',
             f'buildConfigField("String", "GITHUB_REPO", "\\\\"{GITHUB_REPO}\\\\"")', "GITHUB_REPO")
+    # Arc: the repo's later name, also used for release downloads.
+    text = re.sub(r'buildConfigField\("String", "GITHUB_REPO_NEW_NAME", "\\"[^"\\]*\\""\)',
+                  f'buildConfigField("String", "GITHUB_REPO_NEW_NAME", "\\\\"{GITHUB_REPO}\\\\"")', text)
+    # Arc: com.nuvio.tv.test -> com.nuvio.tv, the id KhanFliX has always installed as.
+    text = text.replace('applicationId = "com.nuvio.tv.test"', 'applicationId = "com.nuvio.tv"')
+    # Official: versionName = "1.2.0". Arc: versionName = providers.gradleProperty(...) ?: "...".
     if version_name:
-        replace(r'versionName = "[^"]*"', f'versionName = "{version_name}"', "versionName")
+        replace(r'versionName = [^\n]+', f'versionName = "{version_name}"', "versionName")
     if version_code:
-        replace(r"versionCode = \d+", f"versionCode = {version_code}", "versionCode")
+        replace(r"versionCode = [^\n]+", f"versionCode = {version_code}", "versionCode")
     gradle.write_text(text, encoding="utf-8")
 
 
@@ -161,6 +179,21 @@ def upstream_version(gradle: Path) -> tuple[str, int]:
     if not name or not code:
         raise RebrandError("upstream versionName/versionCode not found")
     return name.group(1), int(code.group(1))
+
+
+def arc_version(tag: str, build: int) -> tuple[str, int]:
+    """KhanFliX build `build` of Nuvio Arc `tag` (1.2.0-arc.10.2 -> 1.2.0-k.21, 20000021).
+
+    The name keeps the -k.N form of the official-based builds, so the updater of a KhanFliX
+    already installed sees it as newer (k.21 > k.20). The code is 20000000 + build, above every
+    official-based code (1091xxxx for 1.2.0) and growing with each build.
+    """
+    if build < 1 or build >= 10000:
+        raise RebrandError("build number must be 1..9999")
+    core = re.match(r"v?(\d+\.\d+\.\d+)", tag)
+    if not core:
+        raise RebrandError(f"not a version tag: {tag}")
+    return f"{core.group(1)}-k.{build}", 20_000_000 + build
 
 
 def fork_version(upstream_name: str, upstream_code: int, build: int) -> tuple[str, int]:
@@ -181,6 +214,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("platform", choices=["androidtv"])
     parser.add_argument("source")
     parser.add_argument("--build", type=int, help="KhanFliX build number (sets versionName/versionCode)")
+    parser.add_argument("--upstream-tag", help="the Arc tag being built (Arc's gradle file has no real version)")
     args = parser.parse_args(argv)
 
     source = Path(args.source)
@@ -192,7 +226,9 @@ def main(argv: list[str] | None = None) -> int:
         install_startup_branding(res)
         ui_strings = rename_ui_strings(res)
         name = code = None
-        if args.build:
+        if args.build and args.upstream_tag and "-arc" in args.upstream_tag:
+            name, code = arc_version(args.upstream_tag, args.build)
+        elif args.build:
             name, code = fork_version(*upstream_version(gradle), args.build)
         set_build_fields(gradle, name, code)
     except RebrandError as error:
@@ -203,6 +239,7 @@ def main(argv: list[str] | None = None) -> int:
     if name:
         print(f"rebrand: version {name} ({code})")
         print(f"version_name={name}")
+        print(f"version_code={code}")
     return 0
 
 

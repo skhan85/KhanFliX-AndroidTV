@@ -23,7 +23,7 @@ if grep -rIl --exclude-dir=.git -e '^<<<<<<< ' -e '^>>>>>>> ' "${work}/upstream"
   echo "FAIL: conflict markers in the patched tree"; exit 1
 fi
 if python3 -c 'import PIL' 2>/dev/null; then
-  python3 "${fork}/branding/rebrand.py" androidtv "${work}/upstream" --build 0 >"${work}/brand.log" 2>&1 \
+  python3 "${fork}/branding/rebrand.py" androidtv "${work}/upstream" --build 1 --upstream-tag "${tag}" >"${work}/brand.log" 2>&1 \
     || { echo "FAIL: rebrand"; tail -n 20 "${work}/brand.log"; exit 1; }
   echo "OK: $(ls "${fork}"/patches/*.patch | wc -l) patches apply to ${tag} and the rebrand runs"
 else

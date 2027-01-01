@@ -473,26 +473,26 @@ index 000000000..86e0a4330
 +    }
 +}
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModel.kt b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModel.kt
-index 54065bb10..c27735fbe 100644
+index 6b44f92ac..247671e2d 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModel.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModel.kt
-@@ -453,6 +453,8 @@ class HomeViewModel @Inject constructor(
+@@ -697,6 +697,8 @@ class HomeViewModel @Inject constructor(
                  watchedSeriesStateHolder.loadFromDisk(profileId = initialProfileId)
              }
              observeExternalMetaPrefetchPreference()
 +            // Fork: KhanFliX Home rows (Top 10, Coming Soon, Because you watched).
 +            observeKhanFliXRows()
+             observeTrailerSourceChanges()
+             observeTrailerPlaybackFailuresPipeline()
              observeContinueWatchingSortMode()
-             observeRewatchRuns()
-             loadHomeCatalogOrderPreference()
-@@ -1333,6 +1335,52 @@ class HomeViewModel @Inject constructor(
+@@ -886,6 +888,39 @@ class HomeViewModel @Inject constructor(
  
-     private suspend fun updateCatalogRows() = updateCatalogRowsPipeline()
+     private fun observeExternalMetaPrefetchPreference() = observeExternalMetaPrefetchPreferencePipeline()
  
 +    /** Fork: loads the KhanFliX rows and redraws Home when they arrive or the last-watched title changes. */
 +    private fun observeKhanFliXRows() {
 +        viewModelScope.launch {
-+            com.nuvio.tv.fork.KhanFliXHomeRows.rows.collect { scheduleUpdateCatalogRows(immediate = true) }
++            com.nuvio.tv.fork.KhanFliXHomeRows.rows.collect { scheduleUpdateCatalogRows() }
 +        }
 +        viewModelScope.launch {
 +            _uiState
@@ -520,53 +520,31 @@ index 54065bb10..c27735fbe 100644
 +                .distinctUntilChanged()
 +                .collect { (primary, secondary) -> com.nuvio.tv.fork.KhanFliXSources.setLanguages(primary, secondary) }
 +        }
-+        // Fork: the New Episodes row, from the calendar; re-checked hourly so it follows the clock.
-+        viewModelScope.launch {
-+            calendarRepository.series.collectLatest { series ->
-+                while (true) {
-+                    com.nuvio.tv.fork.KhanFliXHomeRows.setNewEpisodes(series)
-+                    kotlinx.coroutines.delay(60 * 60 * 1000L)
-+                }
-+            }
-+        }
-+        viewModelScope.launch {
-+            kotlinx.coroutines.delay(10_000L)
-+            calendarRepository.refresh()
-+        }
 +    }
 +
-     internal var posterStatusReconcileJob: Job? = null
+     private fun observeTrailerSourceChanges() = observeTrailerSourceChangesPipeline()
  
-     private fun schedulePosterStatusReconcile(rows: List<CatalogRow>) =
+     private fun observeContinueWatchingSortMode() {
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModelCatalogPipeline.kt b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModelCatalogPipeline.kt
-index 757e499e8..0cdb64e87 100644
+index 2e24982bd..6791b5d2c 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModelCatalogPipeline.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModelCatalogPipeline.kt
-@@ -751,7 +751,7 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
-     val hideUnreleased = _uiState.value.hideUnreleasedContent
-     val titlesSnapshot = customCatalogTitles
- 
--    val (displayRows, baseHeroItems, baseGridItems, fullRowsFiltered) = withContext(catalogUpdateComputeDispatcher) {
-+    val (upstreamDisplayRows, baseHeroItems, baseGridItems, fullRowsFiltered) = withContext(catalogUpdateComputeDispatcher) {
-         val rawRows = orderedKeys.mapNotNull { key ->
-             val row = catalogSnapshot[key] ?: return@mapNotNull null
-             val custom = titlesSnapshot[key]
-@@ -881,6 +881,9 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
-         CatalogUpdateResult(computedDisplayRows, computedHeroItems, emptyList(), orderedRows)
+@@ -824,7 +824,8 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
+             heldWatchedRowKey = heldWatchedRowKey
+         )
      }
- 
+-    val displayRows = catalogUpdate.displayRows
 +    // Fork: the KhanFliX rows (Top 10, Coming Soon, Because you watched) go first on Home.
-+    val displayRows = com.nuvio.tv.fork.KhanFliXHomeRows.prepend(upstreamDisplayRows)
-+
-     _fullCatalogRows.update { rows ->
-         if (rows == fullRowsFiltered) rows else fullRowsFiltered
-     }
-@@ -901,6 +904,8 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
++    val displayRows = com.nuvio.tv.fork.KhanFliXHomeRows.prepend(catalogUpdate.displayRows)
+     val baseHeroItems = catalogUpdate.heroItems
+     val fullRowsFiltered = catalogUpdate.fullRows
+     watchedTitles.heldRowKey = catalogUpdate.heldWatchedRowKey
+@@ -849,6 +850,8 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
                  add(HomeRow.CollectionRow(collection))
              }
          }
 +        // Fork: the KhanFliX rows, after pinned collections and before the add-on rows.
 +        com.nuvio.tv.fork.KhanFliXHomeRows.rows.value.forEach { add(HomeRow.Catalog(it)) }
          for (key in orderedKeys) {
+             ensureActive()
              if (key in disabledHomeCatalogKeys) continue
-             val collectionEntry = collectionsSnapshot[key]

@@ -1,18 +1,17 @@
 diff --git a/app/src/main/java/com/nuvio/tv/core/sync/CollectionSyncService.kt b/app/src/main/java/com/nuvio/tv/core/sync/CollectionSyncService.kt
-index 3aead36df..6937733bb 100644
+index 1982e7a59..521ad345d 100644
 --- a/app/src/main/java/com/nuvio/tv/core/sync/CollectionSyncService.kt
 +++ b/app/src/main/java/com/nuvio/tv/core/sync/CollectionSyncService.kt
-@@ -53,7 +53,8 @@ class CollectionSyncService @Inject constructor(
-     suspend fun pushToRemote(): Result<Unit> = withContext(Dispatchers.IO) {
-         try {
+@@ -62,7 +62,7 @@ class CollectionSyncService @Inject constructor(
+         return try {
              val profileId = profileManager.activeProfileId.value
+             val sequence = pendingChanges.sequence(AccountSurface.COLLECTIONS, profileId)
 -            val json = collectionsDataStore.exportCurrentProfileJson()
-+            // Fork: export the same profile the push is labelled with.
 +            val json = collectionsDataStore.exportCurrentProfileJson(profileId)
  
-             val collectionsJsonElement = if (json.isNullOrBlank()) {
+             var collectionsJsonElement = if (json.isNullOrBlank()) {
                  JsonArray(emptyList())
-@@ -105,14 +106,17 @@ class CollectionSyncService @Inject constructor(
+@@ -146,7 +146,10 @@ class CollectionSyncService @Inject constructor(
              val remoteCollections = collectionsDataStore.importFromJson(remoteJson)
  
              // Preserve local if remote is empty but local has data
@@ -23,7 +22,8 @@ index 3aead36df..6937733bb 100644
 +            val localCollections = collectionsDataStore.getCurrentCollections(profileId)
              if (remoteCollections.isEmpty() && localCollections.isNotEmpty()) {
                  Log.w(TAG, "Remote collections empty while local has ${localCollections.size}; preserving local")
-                 return@withContext Result.success(false)
+                 takenOver()
+@@ -154,7 +157,7 @@ class CollectionSyncService @Inject constructor(
              }
  
              // Check if different
@@ -31,8 +31,8 @@ index 3aead36df..6937733bb 100644
 +            val localJson = collectionsDataStore.exportCurrentProfileJson(profileId) ?: ""
              if (remoteJson == localJson) {
                  Log.d(TAG, "Remote collections already match local for profile $profileId")
-                 return@withContext Result.success(false)
-@@ -120,7 +124,7 @@ class CollectionSyncService @Inject constructor(
+                 takenOver()
+@@ -163,7 +166,7 @@ class CollectionSyncService @Inject constructor(
  
              isSyncingFromRemote = true
              try {
@@ -42,12 +42,12 @@ index 3aead36df..6937733bb 100644
                  isSyncingFromRemote = false
              }
 diff --git a/app/src/main/java/com/nuvio/tv/data/local/CollectionsDataStore.kt b/app/src/main/java/com/nuvio/tv/data/local/CollectionsDataStore.kt
-index 30bfe04fc..5c44b2f52 100644
+index 69438cc78..47adf6f92 100644
 --- a/app/src/main/java/com/nuvio/tv/data/local/CollectionsDataStore.kt
 +++ b/app/src/main/java/com/nuvio/tv/data/local/CollectionsDataStore.kt
-@@ -62,8 +62,13 @@ class CollectionsDataStore @Inject constructor(
+@@ -64,8 +64,13 @@ class CollectionsDataStore @Inject constructor(
              }
-         }
+         }.flowOn(Dispatchers.Default)
  
 -    suspend fun setCollections(collections: List<Collection>) {
 -        store().edit { prefs ->
@@ -61,7 +61,7 @@ index 30bfe04fc..5c44b2f52 100644
              if (collections.isEmpty()) {
                  prefs.remove(collectionsKey)
              } else {
-@@ -113,13 +118,13 @@ class CollectionsDataStore @Inject constructor(
+@@ -115,13 +120,13 @@ class CollectionsDataStore @Inject constructor(
          return parseCollections(json)
      }
  

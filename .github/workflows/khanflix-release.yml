@@ -30,7 +30,8 @@ permissions:
   contents: write
 
 env:
-  UPSTREAM_URL: https://github.com/NuvioMedia/NuvioTV
+  # Nuvio Arc (ysosrs123/NuvioTV-Fork) since Jan 2027; NuvioMedia/NuvioTV before.
+  UPSTREAM_URL: https://github.com/ysosrs123/NuvioTV-Fork
 
 jobs:
   build:
@@ -92,8 +93,10 @@ jobs:
         run: |
           set -euo pipefail
           pip install --quiet --break-system-packages pillow 2>/dev/null || pip install --quiet pillow
-          python3 branding/rebrand.py androidtv upstream --build "${{ github.run_number }}" | tee rebrand.log
+          python3 branding/rebrand.py androidtv upstream --build "${{ github.run_number }}" \
+            --upstream-tag "${{ steps.decide.outputs.tag }}" | tee rebrand.log
           echo "version=$(sed -n 's/^version_name=//p' rebrand.log)" >> "$GITHUB_OUTPUT"
+          echo "code=$(sed -n 's/^version_code=//p' rebrand.log)" >> "$GITHUB_OUTPUT"
 
       - name: Set up Java
         if: steps.decide.outputs.build == 'true'
@@ -155,6 +158,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.brand.outputs.version }}
+          CODE: ${{ steps.brand.outputs.code }}
           TAG: ${{ steps.decide.outputs.tag }}
           MARKER: ${{ steps.decide.outputs.marker }}
         run: |
@@ -168,13 +172,15 @@ jobs:
             renamed+=("$name")
           done
           {
-            echo "KhanFliX for Android TV / Google TV, built from NuvioTV ${TAG}."
+            echo "KhanFliX for Android TV / Google TV, built from Nuvio Arc ${TAG}."
             echo
             echo "Install **KhanFliX-TV-armeabi-v7a.apk** on most Google TV boxes (onn 4K Pro, Chromecast, Google TV Streamer run 32-bit apps),"
             echo "**KhanFliX-TV-arm64-v8a.apk** on 64-bit boxes (NVIDIA Shield), or **KhanFliX-TV-universal.apk** if unsure. After the first install, the app updates itself, picking the right one"
             echo "from Settings > Updates."
             echo
             echo "<!-- ${MARKER} -->"
+            # Arc's updater orders releases by this code and compares it with the installed one.
+            echo "<!-- nuvio-fork-version-code: ${CODE} -->"
           } > notes.md
           gh release create "v${VERSION}" "${renamed[@]}" \
             --repo "$GITHUB_REPOSITORY" \

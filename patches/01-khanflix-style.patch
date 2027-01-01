@@ -1,17 +1,17 @@
 diff --git a/app/src/main/java/com/nuvio/tv/NuvioApplication.kt b/app/src/main/java/com/nuvio/tv/NuvioApplication.kt
-index 856f9d044..10a1cca65 100644
+index 381bb38bb..7ad446ac7 100644
 --- a/app/src/main/java/com/nuvio/tv/NuvioApplication.kt
 +++ b/app/src/main/java/com/nuvio/tv/NuvioApplication.kt
-@@ -117,6 +117,9 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
+@@ -158,6 +158,9 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
+     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
      override fun onCreate() {
-         // Before super.onCreate(): Hilt creates injected services there, and the budget is read once.
-         MemoryBudget.init(this)
+         com.nuvio.tv.core.util.StartupLatencyTrace.coldOnce("app_create")
 +        // Fork: KhanFliX Style is read before the first screen draws.
 +        com.nuvio.tv.fork.KhanFliXStyle.init(this)
 +        com.nuvio.tv.fork.KhanFliXSources.init(this)
-         super.onCreate()
-         registerActivityLifecycleCallbacks(com.nuvio.tv.core.usenet.UsenetAppLifecycle())
-         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+         com.nuvio.tv.core.image.PosterUpdates.started(System.currentTimeMillis(), android.os.SystemClock.elapsedRealtime())
+         warmStartPreferences()
+         com.nuvio.tv.core.network.ArcDns.init(this)
 diff --git a/app/src/main/java/com/nuvio/tv/fork/KhanFliXDeviceSettings.kt b/app/src/main/java/com/nuvio/tv/fork/KhanFliXDeviceSettings.kt
 new file mode 100644
 index 000000000..ff60344c8
@@ -122,20 +122,12 @@ index 000000000..5c9e66cea
 +        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 +}
 diff --git a/app/src/main/java/com/nuvio/tv/ui/components/ContinueWatchingSection.kt b/app/src/main/java/com/nuvio/tv/ui/components/ContinueWatchingSection.kt
-index 92f149953..ddef4a907 100644
+index a4ae2a02d..537d59f42 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/components/ContinueWatchingSection.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/components/ContinueWatchingSection.kt
-@@ -458,6 +458,7 @@ fun ContinueWatchingCard(
-     posterTitleOverride: TextStyle? = null,
-     showAiredBadge: Boolean = true
- ) {
-+    ContinueWatchingFocusPrefetchEffect(item, isFocused)
-     val isPosterStyle = cardStyle == ContinueWatchingCardStyle.POSTER
-     val isWideStyle = cardStyle == ContinueWatchingCardStyle.WIDE
-     val effectiveEpisodeThumbnails =
-@@ -830,6 +831,14 @@ fun ContinueWatchingCard(
- 
-                 if (item.shufflePlayback) EpisodeShuffleBadge(Modifier.align(Alignment.TopStart))
+@@ -870,6 +870,14 @@ fun ContinueWatchingCard(
+                     }
+                 }
  
 +                // Fork: KhanFliX play circle, as on iPhone (KhanFliXLook.kt).
 +                if (!isPosterStyle) {
@@ -145,79 +137,61 @@ index 92f149953..ddef4a907 100644
 +                    )
 +                }
 +
-                 // Content info at bottom
-                 if (!textBelowArtwork) {
-                     Column(
-@@ -898,7 +907,7 @@ fun ContinueWatchingCard(
-                                     .fillMaxWidth(progressFraction)
-                                     .clip(RoundedCornerShape(1.5.dp))
-                                     .height(3.dp)
--                                    .background(NuvioTheme.colors.Secondary)
-+                                    .background(com.nuvio.tv.fork.KhanFliXStyle.progressColor(NuvioTheme.colors.Secondary)) // Fork: violet in KhanFliX Style
-                             )
-                         }
-                     }
-@@ -1100,7 +1109,7 @@ private fun WideCardContent(
-                             .fillMaxWidth(progressFraction)
-                             .clip(RoundedCornerShape(1.5.dp))
-                             .height(3.dp)
--                            .background(NuvioTheme.colors.Secondary)
-+                            .background(com.nuvio.tv.fork.KhanFliXStyle.progressColor(NuvioTheme.colors.Secondary)) // Fork: violet in KhanFliX Style
-                     )
-                 }
-                 Text(
+                 // Remaining time badge - hide progress labels in poster style (only show next-up/new episode badges)
+                 val showBadgeInPoster = progress == null
+                 if ((!isPosterStyle || showBadgeInPoster) && !hideAiredBadge) {
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/settings/ThemeSettingsScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/settings/ThemeSettingsScreen.kt
-index f30507785..9a0841c84 100644
+index 1302f0d5a..43487e71f 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/ThemeSettingsScreen.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/ThemeSettingsScreen.kt
-@@ -240,6 +240,24 @@ fun ThemeSettingsContent(
+@@ -340,6 +340,24 @@ fun ThemeSettingsContent(
+                         }
+                         SettingsHorizontalScrollIndicators(state = themeRowState)
                      }
-                     SettingsHorizontalScrollIndicators(state = themeRowState)
-                 }
-+                // Fork: KhanFliX Style, the KhanFliX look from iPhone and Apple TV (on by default).
-+                val khanflixStyle by com.nuvio.tv.fork.KhanFliXStyle.enabled.collectAsStateWithLifecycle()
-+                SettingsToggleRow(
-+                    title = "KhanFliX Style",
-+                    subtitle = if (khanflixStyle) {
-+                        "Midnight indigo with gold and violet, like KhanFliX on iPhone and Apple TV"
-+                    } else {
-+                        "The colour theme above decides the colours"
-+                    },
-+                    checked = khanflixStyle,
-+                    onToggle = { com.nuvio.tv.fork.KhanFliXStyle.setEnabled(context, !khanflixStyle) }
-+                )
-+                // Fork: the onn's hidden picture screen with its AI upscaling level (KhanFliXDeviceSettings.kt).
-+                SettingsActionRow(
-+                    title = "AI upscaling & picture (onn)",
-+                    subtitle = "Opens the onn's hidden picture settings: Enable AI SR sets the upscaling (Off, Low, Medium, High)",
-+                    onClick = { com.nuvio.tv.fork.KhanFliXDeviceSettings.openPictureSettings(context) }
-+                )
-                 SettingsToggleRow(
-                     title = stringResource(R.string.appearance_amoled_mode),
-                     subtitle = stringResource(R.string.appearance_amoled_mode_subtitle),
++                    // Fork: KhanFliX Style, the KhanFliX look from iPhone and Apple TV (on by default).
++                    val khanflixStyle by com.nuvio.tv.fork.KhanFliXStyle.enabled.collectAsStateWithLifecycle()
++                    SettingsToggleRow(
++                        title = "KhanFliX Style",
++                        subtitle = if (khanflixStyle) {
++                            "Midnight indigo with gold and violet, like KhanFliX on iPhone and Apple TV"
++                        } else {
++                            "The colour theme above decides the colours"
++                        },
++                        checked = khanflixStyle,
++                        onToggle = { com.nuvio.tv.fork.KhanFliXStyle.setEnabled(context, !khanflixStyle) }
++                    )
++                    // Fork: the onn's hidden picture screen with its AI upscaling level (KhanFliXDeviceSettings.kt).
++                    SettingsActionRow(
++                        title = "AI upscaling & picture (onn)",
++                        subtitle = "Opens the onn's hidden picture settings: Enable AI SR sets the upscaling (Off, Low, Medium, High)",
++                        onClick = { com.nuvio.tv.fork.KhanFliXDeviceSettings.openPictureSettings(context) }
++                    )
+                     // Arc only: title pages and the menus take their colour from the artwork in view.
+                     if (v2Appearance != null) SettingsToggleRow(
+                         title = stringResource(R.string.v2_follow_artwork_title),
 diff --git a/app/src/main/java/com/nuvio/tv/ui/theme/Theme.kt b/app/src/main/java/com/nuvio/tv/ui/theme/Theme.kt
-index 5ebdb1ce2..ad078dc89 100644
+index 8f129a17f..b650da13b 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/theme/Theme.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/theme/Theme.kt
-@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
- import androidx.compose.runtime.CompositionLocalProvider
- import androidx.compose.runtime.ReadOnlyComposable
- import androidx.compose.runtime.staticCompositionLocalOf
+@@ -15,6 +15,7 @@ import com.nuvio.tv.ui.v2.quality.LocalVisualQuality
+ import com.nuvio.tv.ui.v2.quality.VisualQualityDecision
+ import com.nuvio.tv.ui.v2.quality.VisualQualityTier
+ import androidx.compose.runtime.Composable
 +import androidx.compose.runtime.collectAsState
- import androidx.compose.ui.graphics.Color
- import androidx.tv.material3.ExperimentalTvMaterial3Api
- import androidx.tv.material3.MaterialTheme
-@@ -62,8 +63,11 @@ fun NuvioTheme(
-     customThemeColors: CustomThemeColors = CustomThemeColors.Default,
-     content: @Composable () -> Unit
- ) {
--    val palette = androidx.compose.runtime.remember(appTheme, customThemeColors) {
+ import androidx.compose.runtime.CompositionLocalProvider
+ import androidx.compose.runtime.remember
+ import androidx.compose.ui.platform.LocalDensity
+@@ -100,8 +101,11 @@ fun NuvioTheme(
+     val appearance = presentation?.appearance?.takeIf {
+         presentation.device.interfaceExperience == InterfaceExperience.NUVIO_V2
+     }
+-    val originalPalette = remember(appTheme, customThemeColors) {
 -        ThemeColors.getColorPalette(appTheme, customThemeColors)
 +    // Fork: KhanFliX Style (on by default) replaces the colour theme's palette.
 +    val khanflixStyle = com.nuvio.tv.fork.KhanFliXStyle.enabled.collectAsState().value
-+    val palette = androidx.compose.runtime.remember(appTheme, customThemeColors, khanflixStyle) {
++    val originalPalette = remember(appTheme, customThemeColors, khanflixStyle) {
 +        if (khanflixStyle) com.nuvio.tv.fork.KhanFliXStyle.palette
 +        else ThemeColors.getColorPalette(appTheme, customThemeColors)
      }
-     val focusRingStyle = createFocusRingStyle(palette)
-     val colorScheme = NuvioColorScheme(
+     val palette = remember(originalPalette, appearance, appTheme) {
+         if (appearance == null) originalPalette else v2Palette(originalPalette, appearance, appTheme)

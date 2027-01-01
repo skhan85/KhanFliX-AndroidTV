@@ -1,18 +1,13 @@
 diff --git a/app/src/main/java/com/nuvio/tv/core/player/StreamAutoPlaySelector.kt b/app/src/main/java/com/nuvio/tv/core/player/StreamAutoPlaySelector.kt
-index 37d46ca68..a58f8b4e2 100644
+index c88833ff7..ad4e73227 100644
 --- a/app/src/main/java/com/nuvio/tv/core/player/StreamAutoPlaySelector.kt
 +++ b/app/src/main/java/com/nuvio/tv/core/player/StreamAutoPlaySelector.kt
-@@ -11,11 +11,22 @@ import com.nuvio.tv.domain.model.indexOfPluginBingeMatch
- import com.nuvio.tv.domain.model.scraperIdFromPluginBingeGroup
- 
- object StreamAutoPlaySelector {
-+    // Fork: KhanFliX orders each add-on's sources for this TV and your audio language
-+    // (KhanFliXSources.kt). Every source list and auto-play goes through here.
-     fun orderAddonStreams(
-         streams: List<AddonStreams>,
+@@ -21,6 +21,17 @@ object StreamAutoPlaySelector {
          installedOrder: List<String>,
          preferredNames: Set<String> = emptySet(),
          firstAddonName: String? = null
++    // Fork: KhanFliX orders each add-on's sources for this TV and your audio language
++    // (KhanFliXSources.kt). Every source list and auto-play goes through here.
 +    ): List<AddonStreams> =
 +        upstreamOrderAddonStreams(streams, installedOrder, preferredNames, firstAddonName)
 +            .map { group -> group.copy(streams = com.nuvio.tv.fork.KhanFliXSources.rank(group.streams)) }
@@ -26,25 +21,18 @@ index 37d46ca68..a58f8b4e2 100644
          if (streams.isEmpty()) return streams
          // The addon being watched goes ahead of every other source, servers and debrid included.
 diff --git a/app/src/main/java/com/nuvio/tv/data/local/StreamLinkCacheDataStore.kt b/app/src/main/java/com/nuvio/tv/data/local/StreamLinkCacheDataStore.kt
-index cb9c5712d..1b7cb09a9 100644
+index 8861a5312..b76e597ea 100644
 --- a/app/src/main/java/com/nuvio/tv/data/local/StreamLinkCacheDataStore.kt
 +++ b/app/src/main/java/com/nuvio/tv/data/local/StreamLinkCacheDataStore.kt
-@@ -53,6 +53,7 @@ class StreamLinkCacheDataStore @Inject constructor(
-     private fun store(profileId: Int = profileManager.activeProfileId.value) =
-         factory.get(profileId, FEATURE)
- 
-+    // Fork: KhanFliXSources.markUsed tags this source "Last used" in the source list.
-     suspend fun save(
-         contentKey: String,
-         url: String,
-@@ -79,6 +80,7 @@ class StreamLinkCacheDataStore @Inject constructor(
-         usenetSeason: Int? = null,
-         usenetEpisode: Int? = null
+@@ -96,6 +96,8 @@ class StreamLinkCacheDataStore @Inject constructor(
      ) {
-+        com.nuvio.tv.fork.KhanFliXSources.markUsed(url, filename, infoHash, fileIdx)
          // Loopback Usenet capabilities expire with the playback process; the release is kept instead.
          if (com.nuvio.tv.core.usenet.UsenetSidecar.isSessionUrl(url)) return
++        // Fork: KhanFliXSources.markUsed tags this source "Last used" in the source list.
++        com.nuvio.tv.fork.KhanFliXSources.markUsed(url, filename, infoHash, fileIdx)
          val payload = JSONObject().apply {
+             nzbUrl?.let { put("nzbUrl", it) }
+             releaseTitle?.let { put("releaseTitle", it) }
 diff --git a/app/src/main/java/com/nuvio/tv/fork/KhanFliXHoldSpeed.kt b/app/src/main/java/com/nuvio/tv/fork/KhanFliXHoldSpeed.kt
 new file mode 100644
 index 000000000..fe3dd4d2e
@@ -442,42 +430,55 @@ index 000000000..f41d046b7
 +
 +}
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeScreen.kt
-index b32644231..89c3a321a 100644
+index 398c15619..3480b199b 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeScreen.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeScreen.kt
-@@ -149,8 +149,18 @@ fun HomeScreen(
- 
-     val onNavigateToDetailStable = remember(onNavigateToDetail, viewModel) {
-         { itemId: String, itemType: String, addonBaseUrl: String ->
--            viewModel.beginTrailerHandoff(itemId)
--            onNavigateToDetail(itemId, itemType, addonBaseUrl)
+@@ -193,15 +193,25 @@ fun HomeScreen(
+     val noirOnHome = homeAtmosphere?.theme == com.nuvio.tv.domain.model.AtmosphereTheme.NOIR
+     val noirDolly = com.nuvio.tv.ui.v2.atmosphere.LocalNoirDolly.current.takeIf { noirOnHome && homeAtmosphere?.moving == true }
+     val onNavigateToDetailStable: (String, String, String) -> Unit = remember(onNavigateToDetail, viewModel, trailerPool, noirDolly) {
+-        { itemId, itemType, addonBaseUrl ->
+-            trailerPool?.offerCarry(
+-                itemId = itemId,
+-                videoUrl = viewModel.trailerPreviewUrlsState[itemId],
+-                audioUrl = viewModel.trailerPreviewAudioUrlsState[itemId]
+-            )
+-            if (noirDolly?.open { onNavigateToDetail(itemId, itemType, addonBaseUrl) } != true) {
+-                onNavigateToDetail(itemId, itemType, addonBaseUrl)
++        { rawItemId, rawItemType, rawAddonBaseUrl ->
 +            // Fork: a "What to watch today?" choice opens a title picked for it (KhanFliXPicker.kt).
-+            if (com.nuvio.tv.fork.KhanFliXPicker.isChoice(itemId)) {
-+                com.nuvio.tv.fork.KhanFliXPicker.pick(itemId, viewModel.uiState.value.catalogRows)
-+                    ?.let { (pick, baseUrl) ->
-+                        viewModel.beginTrailerHandoff(pick.id)
-+                        onNavigateToDetail(pick.id, pick.apiType, baseUrl)
-+                    }
-+            } else {
-+                viewModel.beginTrailerHandoff(itemId)
-+                onNavigateToDetail(itemId, itemType, addonBaseUrl)
-+            }
++            val picked = if (com.nuvio.tv.fork.KhanFliXPicker.isChoice(rawItemId)) {
++                com.nuvio.tv.fork.KhanFliXPicker.pick(rawItemId, viewModel.uiState.value.catalogRows)
++            } else null
++            if (!com.nuvio.tv.fork.KhanFliXPicker.isChoice(rawItemId) || picked != null) {
++                val itemId = picked?.first?.id ?: rawItemId
++                val itemType = picked?.first?.apiType ?: rawItemType
++                val addonBaseUrl = picked?.second ?: rawAddonBaseUrl
++                trailerPool?.offerCarry(
++                    itemId = itemId,
++                    videoUrl = viewModel.trailerPreviewUrlsState[itemId],
++                    audioUrl = viewModel.trailerPreviewAudioUrlsState[itemId]
++                )
++                if (noirDolly?.open { onNavigateToDetail(itemId, itemType, addonBaseUrl) } != true) {
++                    onNavigateToDetail(itemId, itemType, addonBaseUrl)
++                }
+             }
 +            Unit
          }
      }
      val latestContinueWatchingClickAction = androidx.compose.runtime.rememberUpdatedState(uiState.continueWatchingClickAction)
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreen.kt
-index c4378b760..2a1f3ca60 100644
+index 9e1cc6093..8ce6ed502 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreen.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreen.kt
-@@ -1366,7 +1366,9 @@ private fun StreamsList(
+@@ -1788,7 +1788,9 @@ private fun StreamsList(
+                     stream = stream,
+                     info = info,
+                     onLongPress = info?.item?.let { item -> onStreamLongPress?.let { handler -> { handler(item.copy(stream = stream)) } } },
+-                    partyLabel = partyFingerprint?.let { partyMatchLabel(it, stream) },
++                    // Fork: "Last used" on a source that played before (KhanFliXSources.kt).
++                    partyLabel = partyFingerprint?.let { partyMatchLabel(it, stream) }
++                        ?: com.nuvio.tv.fork.KhanFliXSources.lastUsedLabel(stream),
+                     showFileSizeBadges = showFileSizeBadges,
                      showAddonLogo = showAddonLogo,
                      badgePlacement = badgePlacement,
-                     reserveBadgeSpace = hasBadgeRules && stream.badges.isEmpty(),
--                    label = partySourceLabel.takeIf { isPartySource },
-+                    // Fork: "Last used" on a source that played before (KhanFliXSources.kt).
-+                    label = partySourceLabel.takeIf { isPartySource }
-+                        ?: com.nuvio.tv.fork.KhanFliXSources.lastUsedLabel(stream),
-                     onClick = { onStreamSelected(stream) },
-                     focusRequester = when {
-                         shouldRestoreFocusedStream && index == focusedStreamIndex.coerceIn(0, (streams.lastIndex).coerceAtLeast(0)) -> restoreFocusRequester

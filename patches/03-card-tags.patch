@@ -225,87 +225,82 @@ index 000000000..d790e516f
 +@Composable
 +fun khanflixStyleOn(): Boolean = KhanFliXStyle.enabled.collectAsState().value
 diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt b/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt
-index 9aef07536..f2634da40 100644
+index 52121a10a..206687171 100644
 --- a/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt
 +++ b/app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt
-@@ -416,7 +416,10 @@ private fun ModernCatalogRowItem(
+@@ -897,7 +897,10 @@ private fun ModernCatalogRowItem(
          cardCornerRadius = posterCardCornerRadius,
          cardWidth = cardMetrics.width,
          cardHeight = cardMetrics.height,
--        modifier = modifier,
+-        modifier = modifier.bringIntoViewRequester(bringIntoView),
 +        // Fork: the big Top 10 number beside cards on the KhanFliX Top 10 rows.
-+        modifier = modifier.then(
++        modifier = modifier.bringIntoViewRequester(bringIntoView).then(
 +            com.nuvio.tv.fork.KhanFliXLook.rankModifier(item.key, item.metaPreview?.id, cardMetrics.height)
 +        ),
          focusedPosterBackdropExpandEnabled = effectiveExpandEnabled,
          isBackdropExpanded = effectiveBackdropExpanded,
          playTrailerInExpandedCard = playTrailerInExpandedCard,
-@@ -1132,6 +1135,8 @@ private fun ModernCarouselCard(
-     }
+@@ -1840,11 +1843,14 @@ private fun ModernCarouselCard(
+     val atmosphereStage = com.nuvio.tv.ui.v2.atmosphere.LocalAtmosphereFocusStage.current
      val payload = item.payload as? ModernPayload.CollectionFolder
      val isCollectionFolder = item.payload is ModernPayload.CollectionFolder
 +    // Fork: the iPhone's KhanFliX folder face (picture, dark fade, name written on it).
 +    val khanflixFolderFace = isCollectionFolder && com.nuvio.tv.fork.khanflixStyleOn()
-     val collectionFocusedState = if (isCollectionFolder) {
-         remember { mutableStateOf(false) }
-     } else {
-@@ -1203,6 +1208,9 @@ private fun ModernCarouselCard(
-         } else {
-             item.heroPreview.backdrop ?: item.imageUrl ?: item.heroPreview.poster
-         }
-+    } else if (khanflixFolderFace) {
-+        // Fork: KhanFliX Style folders show the folder's backdrop, as on iPhone (KhanFliXLook.kt).
-+        payload?.heroBackdropUrl?.takeIf { it.isNotBlank() } ?: item.imageUrl
-     } else if (useLandscapeOverlayTreatment && !isCollectionFolder) {
-         if (effectiveIgnoreLandscapePoster) {
-             effectiveBackdropUrl ?: item.heroPreview.poster
-@@ -1544,6 +1552,38 @@ private fun ModernCarouselCard(
-                 )
-             }
+     val effectiveIgnoreLandscapePoster = alwaysShowLandscapeClearlogo
+     val useLandscapeAsExpanded = showsWideArtwork &&
+         !alwaysShowLandscapeClearlogo &&
+         !item.metaPreview?.landscapePoster.isNullOrBlank()
+-    val baseImageUrl = if (showsWideArtwork) {
++    // Fork: KhanFliX Style folders show the folder's backdrop, as on iPhone (KhanFliXLook.kt).
++    val baseImageUrl = (if (khanflixFolderFace) payload?.heroBackdropUrl?.takeIf { it.isNotBlank() } else null) ?: if (showsWideArtwork) {
+         if (useLandscapeOverlayTreatment) {
+             if (effectiveIgnoreLandscapePoster) {
+                 effectiveBackdropUrl ?: item.heroPreview.backdrop ?: item.imageUrl ?: item.heroPreview.poster
+@@ -2226,6 +2232,37 @@ private fun ModernCarouselCard(
+                         MonochromePosterPlaceholder()
+                     }
  
-+            // Fork: KhanFliX gold frame on folder tiles (KhanFliXLook.kt).
-+            // Fork: "What to watch today?" choices carry their name on the picture.
-+            if (com.nuvio.tv.fork.KhanFliXPicker.isChoice(item.metaPreview?.id)) {
-+                com.nuvio.tv.fork.KhanFliXFolderFace(
-+                    title = item.title,
-+                    hasPicture = true,
-+                    modifier = Modifier.matchParentSize()
-+                )
-+            }
-+            if (isCollectionFolder) {
-+                if (khanflixFolderFace) {
-+                    com.nuvio.tv.fork.KhanFliXFolderFace(
-+                        title = item.title,
-+                        hasPicture = !imageUrl.isNullOrBlank(),
-+                        modifier = Modifier.matchParentSize()
-+                    )
-+                }
-+                com.nuvio.tv.fork.KhanFliXFolderFrame(Modifier.matchParentSize(), cardShape)
-+            }
++                    // Fork: "What to watch today?" choices carry their name on the picture.
++                    if (com.nuvio.tv.fork.KhanFliXPicker.isChoice(item.metaPreview?.id)) {
++                        com.nuvio.tv.fork.KhanFliXFolderFace(
++                            title = item.title,
++                            hasPicture = true,
++                            modifier = Modifier.matchParentSize()
++                        )
++                    }
++                    // Fork: KhanFliX folder face and gold frame on folder tiles (KhanFliXLook.kt).
++                    if (isCollectionFolder) {
++                        if (khanflixFolderFace) {
++                            com.nuvio.tv.fork.KhanFliXFolderFace(
++                                title = item.title,
++                                hasPicture = !imageUrl.isNullOrBlank(),
++                                modifier = Modifier.matchParentSize()
++                            )
++                        }
++                        com.nuvio.tv.fork.KhanFliXFolderFrame(Modifier.matchParentSize(), cardShape)
++                    }
++                    // Fork: KhanFliX tags - TOP 10 / NEW EPISODE / COMING SOON (KhanFliXCardTags.kt).
++                    item.metaPreview?.id?.let { itemId ->
++                        com.nuvio.tv.fork.KhanFliXCardTag(
++                            itemId = itemId,
++                            itemKey = item.key,
++                            modifier = Modifier
++                                .align(Alignment.TopStart)
++                                .padding(start = NuvioTheme.spacing.sm, top = NuvioTheme.spacing.sm)
++                                .zIndex(2f)
++                        )
++                    }
 +
-+            // Fork: KhanFliX tags — TOP 10 box / NEW EPISODE / COMING SOON (KhanFliXCardTags.kt).
-+            item.metaPreview?.id?.let { itemId ->
-+                com.nuvio.tv.fork.KhanFliXCardTag(
-+                    itemId = itemId,
-+                    itemKey = item.key,
-+                    modifier = Modifier
-+                        .align(Alignment.TopStart)
-+                        .padding(start = NuvioTheme.spacing.sm, top = NuvioTheme.spacing.sm)
-+                        .zIndex(2f)
-+                )
-+            }
-+
-             if (isWatched) {
-                 WatchedMarker(
-                     modifier = Modifier
-@@ -1570,7 +1610,9 @@ private fun ModernCarouselCard(
-         ) {
-             renderCard()
-             val reservesLabelSpace = item.imageUrl.isPlaceholder()
--            if (item.title.isNotBlank() || reservesLabelSpace) {
-+            // Fork: no caption under folder tiles with a picture in KhanFliX Style.
-+            val khanflixNoCaption = khanflixFolderFace
-+            if ((item.title.isNotBlank() || reservesLabelSpace) && !khanflixNoCaption) {
-                 val resolvedLabelTitleStyle = remember(item.title, labelTitleStyle) {
-                     labelTitleStyle.copy(textDirection = item.title.contentTextDirection())
-                 }
+                     // GIF overlay: renders on top of image or emoji, visible only once loaded
+                     if (focusGifUrl != null) {
+                         FocusGifOverlay(focusedState, focusGifUrl, requestWidthPx, requestHeightPx, imageContentScale)
+@@ -2339,7 +2376,8 @@ private fun ModernCarouselCard(
+         }
+ 
+         val reservesLabelSpace = item.imageUrl.isPlaceholder()
+-        if (showLabels && (item.title.isNotBlank() || reservesLabelSpace) && payload?.scoutMix == null) {
++        // Fork: no caption under folder tiles in KhanFliX Style (the name is on the tile).
++        if (showLabels && (item.title.isNotBlank() || reservesLabelSpace) && payload?.scoutMix == null && !khanflixFolderFace) {
+             Column(
+                 modifier = Modifier
+                     .fillMaxWidth()

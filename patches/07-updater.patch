@@ -1,0 +1,17 @@
+diff --git a/app/src/full/java/com/nuvio/tv/updater/AbiSelector.kt b/app/src/full/java/com/nuvio/tv/updater/AbiSelector.kt
+index 7adac3b5a..95c09412d 100644
+--- a/app/src/full/java/com/nuvio/tv/updater/AbiSelector.kt
++++ b/app/src/full/java/com/nuvio/tv/updater/AbiSelector.kt
+@@ -46,9 +46,10 @@ internal object AbiSelector {
+         supportedAbis: List<String> = Build.SUPPORTED_ABIS?.toList().orEmpty()
+     ): GitHubAssetDto? {
+         // Only release/full artifacts from our workflow. Never guess an ABI or flavor.
++        // Fork: KhanFliX releases name their APKs KhanFliX-TV-<abi>.apk.
+         for (abi in supportedAbis) {
+-            assets.firstOrNull { it.name == "app-full-$abi-release.apk" }?.let { return it }
++            assets.firstOrNull { it.name == "app-full-$abi-release.apk" || it.name == "KhanFliX-TV-$abi.apk" }?.let { return it }
+         }
+-        return assets.firstOrNull { it.name == "app-full-universal-release.apk" }
++        return assets.firstOrNull { it.name == "app-full-universal-release.apk" || it.name == "KhanFliX-TV-universal.apk" }
+     }
+ }
