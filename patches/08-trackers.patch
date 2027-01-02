@@ -1,0 +1,83 @@
+diff --git a/app/src/main/java/com/nuvio/tv/fork/KhanFliXTrackers.kt b/app/src/main/java/com/nuvio/tv/fork/KhanFliXTrackers.kt
+new file mode 100644
+index 000000000..abd4c7089
+--- /dev/null
++++ b/app/src/main/java/com/nuvio/tv/fork/KhanFliXTrackers.kt
+@@ -0,0 +1,22 @@
++package com.nuvio.tv.fork
++
++import com.nuvio.tv.core.tracking.TrackingProviderId
++
++/**
++ * Fork: which tracking services KhanFliX lists in Settings > Tracking.
++ *
++ * KhanFliX ships built-in sign-in for Simkl and WeTrakr only. Trakt, MDBList and Floppy are kept
++ * out of the list so nobody lands on a sign-in that needs their own developer app or server. A
++ * service that is already signed in on this profile stays listed, so it can still be managed or
++ * signed out.
++ */
++object KhanFliXTrackers {
++    private val hidden = setOf(
++        TrackingProviderId.TRAKT,
++        TrackingProviderId.MDBLIST,
++        TrackingProviderId.FLOPPY,
++    )
++
++    fun shows(provider: TrackingProviderId, connected: Boolean): Boolean =
++        connected || provider !in hidden
++}
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/settings/TrackingSettingsScreen.kt b/app/src/main/java/com/nuvio/tv/ui/screens/settings/TrackingSettingsScreen.kt
+index 74c97623c..d3e340610 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/settings/TrackingSettingsScreen.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/settings/TrackingSettingsScreen.kt
+@@ -733,6 +733,11 @@ internal fun TrackingSettingsOverview(
+     val floppyPresentation = floppyConnectionPresentation(floppyState)
+     val weTrakrPresentation = weTrakrConnectionPresentation(weTrakrState)
+     val traktConnected = traktState.mode == TraktConnectionMode.CONNECTED || traktState.needsNewSignIn
++    // Fork: KhanFliX lists only the services it ships sign-in for (see fork/KhanFliXTrackers.kt).
++    // A hidden row's focus requester moves to the next row shown, so focus never lands on nothing.
++    val showTrakt = com.nuvio.tv.fork.KhanFliXTrackers.shows(TrackingProviderId.TRAKT, traktConnected)
++    val showMdbList = com.nuvio.tv.fork.KhanFliXTrackers.shows(TrackingProviderId.MDBLIST, mdbListState.isConnected)
++    val showFloppy = com.nuvio.tv.fork.KhanFliXTrackers.shows(TrackingProviderId.FLOPPY, floppyState.isConnected)
+     val traktProgressActive = trackingState.watchProgressSource == WatchProgressSource.TRAKT
+ 
+     val content: @Composable () -> Unit = {
+@@ -759,7 +764,7 @@ internal fun TrackingSettingsOverview(
+                             title = stringResource(R.string.tracking_accounts_title),
+                             subtitle = stringResource(R.string.tracking_accounts_subtitle)
+                         ) {
+-                            SettingsActionRow(
++                            if (showTrakt) SettingsActionRow(
+                                 title = stringResource(R.string.trakt_name),
+                                 subtitle = traktPresentation.subtitle,
+                                 value = traktPresentation.value,
+@@ -781,9 +786,10 @@ internal fun TrackingSettingsOverview(
+                                 onClick = onSimklClick,
+                                 modifier = Modifier
+                                     .focusRequester(simklFocusRequester)
++                                    .then(if (showTrakt) Modifier else Modifier.focusRequester(traktFocusRequester))
+                                     .testTag(TrackingSettingsTestTags.SIMKL_PROVIDER)
+                             )
+-                            SettingsActionRow(
++                            if (showMdbList) SettingsActionRow(
+                                 title = stringResource(R.string.mdblist_name),
+                                 subtitle = mdbListPresentation.subtitle,
+                                 value = mdbListPresentation.value,
+@@ -795,7 +801,7 @@ internal fun TrackingSettingsOverview(
+                                     .focusRequester(mdbListFocusRequester)
+                                     .testTag(TrackingSettingsTestTags.MDBLIST_PROVIDER)
+                             )
+-                            SettingsActionRow(
++                            if (showFloppy) SettingsActionRow(
+                                 title = stringResource(R.string.floppy_name),
+                                 subtitle = floppyPresentation.subtitle,
+                                 value = floppyPresentation.value,
+@@ -817,6 +823,8 @@ internal fun TrackingSettingsOverview(
+                                 onClick = onWeTrakrClick,
+                                 modifier = Modifier
+                                     .focusRequester(weTrakrFocusRequester)
++                                    .then(if (showMdbList) Modifier else Modifier.focusRequester(mdbListFocusRequester))
++                                    .then(if (showFloppy) Modifier else Modifier.focusRequester(floppyFocusRequester))
+                                     .testTag(TrackingSettingsTestTags.WETRAKR_PROVIDER)
+                             )
+                         }
